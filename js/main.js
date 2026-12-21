@@ -3,7 +3,7 @@ import { crearPlantilla } from './plantilla.js';
 import { Component, GUARDAR, ESTADO_VACIO, CFG0 } from './logica.js';
 import { cargarEstado, guardarEstado, agregarRespaldo, listarRespaldos, leerRespaldo, pedirQueNoSeBorre } from './almacen.js';
 
-export const VERSION = '1.1.1 · pausados visibles';
+export const VERSION = '1.2.0 · citas y trámites';
 const raiz = document.getElementById('app');
 const pintarPlantilla = crearPlantilla(document.getElementById('tpl'));
 
@@ -90,6 +90,8 @@ async function iniciar() {
   };
   // Se pinta después de que termina el toque (no a la mitad), para que un botón nuevo no reciba el mismo toque.
   app._alCambiar = () => { if (!pendiente) { pendiente = true; setTimeout(pintar, 0); } };
+  // Si llega un toque o una tecla y hay algo por pintar, se pinta antes, para que el botón use los datos al día.
+  ['pointerdown', 'click', 'keydown', 'focusin'].forEach((t) => document.addEventListener(t, () => { if (pendiente) pintar(); }, true));
   raiz.textContent = '';
   pintar();
   pedirQueNoSeBorre();
