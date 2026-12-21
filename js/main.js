@@ -3,7 +3,7 @@ import { crearPlantilla } from './plantilla.js';
 import { Component, GUARDAR, ESTADO_VACIO, CFG0 } from './logica.js';
 import { cargarEstado, guardarEstado, agregarRespaldo, listarRespaldos, leerRespaldo, pedirQueNoSeBorre } from './almacen.js';
 
-export const VERSION = '1.1.0 · incapacidades';
+export const VERSION = '1.1.1 · pausados visibles';
 const raiz = document.getElementById('app');
 const pintarPlantilla = crearPlantilla(document.getElementById('tpl'));
 

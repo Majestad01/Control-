@@ -109,6 +109,7 @@
 </sc-if>
 
 <div class="row" style="gap:8px"><button onClick="{{openFilt}}" class="btn2 sm" style="flex:1">Qué se ve · {{filtTxt}} ▾</button><button onClick="{{progHoy}}" class="btn sm" style="flex:1">+ Programar o simular</button></div>
+<sc-if value="{{hasPaus}}" hint-placeholder-val="{{ false }}"><button onClick="{{openPaus}}" class="btn2 sm" style="display:flex;justify-content:space-between;align-items:center;text-align:left;border-style:dashed"><span>Pausados · {{nPaus}}<br><span class="hint">guardados, pero no salen en el calendario</span></span><span class="mut">›</span></button></sc-if>
 
 <sc-if value="{{isMesView}}" hint-placeholder-val="{{ true }}">
 <div style="display:flex;flex-direction:column;gap:14px">

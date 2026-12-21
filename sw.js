@@ -1,5 +1,5 @@
 // Permite abrir la app sin internet. Al cambiar VERSION, el teléfono baja la versión nueva.
-const VERSION = 'control-1.1.0';
+const VERSION = 'control-1.1.1';
 const ARCHIVOS = ['./', 'index.html', 'css/app.css', 'js/main.js', 'js/plantilla.js', 'js/logica.js', 'js/dclogic.js', 'js/almacen.js', 'vendor/preact.mjs',
   'fonts/inter-latin-400-normal.woff2', 'fonts/inter-latin-500-normal.woff2', 'fonts/inter-latin-600-normal.woff2', 'fonts/inter-latin-700-normal.woff2',
   'manifest.webmanifest', 'icons/icono-192.png', 'icons/icono-512.png', 'icons/icono-180.png', 'icons/icono-maskable-512.png'];
