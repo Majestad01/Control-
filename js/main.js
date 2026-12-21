@@ -1,9 +1,9 @@
 import { render } from '../vendor/preact.mjs';
 import { crearPlantilla } from './plantilla.js';
-import { Component, GUARDAR, ESTADO_VACIO, CFG0 } from './logica.js';
+import { Component, GUARDAR, ESTADO_VACIO, CFG0, migrar } from './logica.js';
 import { cargarEstado, guardarEstado, agregarRespaldo, listarRespaldos, leerRespaldo, pedirQueNoSeBorre } from './almacen.js';
 
-export const VERSION = '1.3.0 · pasos antes de la cita, estudios y ambulancia';
+export const VERSION = '1.4.0 · solicitudes y camino del papeleo';
 const raiz = document.getElementById('app');
 const pintarPlantilla = crearPlantilla(document.getElementById('tpl'));
 
@@ -27,6 +27,7 @@ async function iniciar() {
   const respaldar = (msg) => { agregarRespaldo(msg, datosDe(app.state)).catch((e) => console.error('respaldo', e)); };
   const ponerDatos = (d, msg) => {
     const prev = datosDe(app.state);
+    d = migrar(d);
     app.setState({ ...ESTADO_VACIO(), ...d, cfg: { ...CFG0(), ...(d.cfg || {}) }, bienvenida: false, sheet: null, tab: 'inicio', sub: null, det: null, rep: null });
     aviso(app, msg, prev);
   };
