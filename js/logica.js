@@ -683,7 +683,7 @@ export class Component extends DCLogic {
     };
     const ex = { fecha: '', nota: '', ...(s.ex || {}) };
     const exAgregar = () => { if (!detIt) return; if (!ex.fecha) { toastErr('Elige la fecha.'); return; } const nota = ex.nota.trim() || 'Fecha especial'; act({ items: s.items.map((x) => x.id === detIt.id ? { ...x, extras: [...(x.extras || []), { fecha: ex.fecha, nota }].sort((a, b) => a.fecha < b.fecha ? -1 : 1) } : x), ex: { fecha: '', nota: '' } }, 'Fecha especial agregada: ' + nota + ', ' + fD(P0(ex.fecha)), null, detIt.id); };
-    const borrarDet = () => { if (!detIt) return; act({ items: s.items.map((x) => x.id === detIt.id ? { ...x, activo: false } : x), sheet: null }, 'Pausado: ' + detIt.title + '. Lo vuelves a poner en Calendario › Qué se ve.'); };
+    const borrarDet = () => { if (!detIt) return; act({ items: s.items.map((x) => x.id === detIt.id ? { ...x, activo: false } : x), sheet: null }, 'Pausado: ' + detIt.title + '. Lo ves en Calendario › Pausados.'); };
 
     // ---- anotar ----
     const an = s.an;
@@ -820,6 +820,11 @@ export class Component extends DCLogic {
 
     // ---- hojas de lista ----
     let sheetTitle = '', sheetHint = '', sheetItems = [];
+    if (s.sheet === 'paus') {
+      const ps = s.items.filter((it) => it.activo === false);
+      sheetTitle = 'Pausados'; sheetHint = ps.length ? 'Siguen guardados con todos sus datos, pero no salen en el calendario ni en Inicio. Toca uno para volver a ponerlo.' : 'No tienes nada pausado.';
+      sheetItems = ps.map((it) => ({ name: it.title, sub: it.frente + ' · ' + ruleTxt(it).split(' · ')[0] + ' · toca para volver a ponerlo', color: colorOf(it), mark: '↺', pick: () => act({ items: s.items.map((x) => x.id === it.id ? { ...x, activo: true } : x) }, 'De vuelta en el calendario: ' + it.title, null, it.id) }));
+    }
     if (s.sheet === 'filt') {
       sheetTitle = 'Qué se ve'; sheetHint = 'Arriba, frentes completos: tócalos para mostrarlos u ocultarlos (no se borra nada). Abajo, cada cosa del calendario: tócala para pausarla o volver a ponerla.';
       sheetItems = FRENTES.map((name) => ({ name, sub: { 'María': 'citas, trámites, ambulancia', 'Dinero': 'tarjeta, suscripciones', 'Paty': 'manutención, cumpleaños', 'Moto': 'recibos, seguro', 'Ingresos': 'clases y pagos que entran', 'Casa': 'renta, gas, luz', 'EXACER': 'tu proyecto', 'Personal': 'lo tuyo' }[name], color: COLORS[name], mark: s.filt[name] === false ? '' : '✓', pick: () => set({ filt: { ...s.filt, [name]: s.filt[name] === false } }) }));
@@ -1043,7 +1048,7 @@ export class Component extends DCLogic {
       pedidoResumen: pedidoItems.map((a) => a.name).join(', '), pc: s.pc, pcMonto: (e) => set({ pc: { ...s.pc, monto: e.target.value } }), pcDe: (e) => set({ pc: { ...s.pc, de: e.target.value } }), registrarCompra,
       showExport: s.showExport, toggleExport: () => set({ showExport: !s.showExport }), exportLabel: s.showExport ? 'Ocultar lista' : 'Ver lista', exportTxt, copiarPedido, copiarLabel: s.copied ? 'Copiado ✓' : 'Copiar para WhatsApp',
       showBuscar: s.sheet === 'buscar', openBuscar: () => set({ sheet: 'buscar', q: '' }), q: s.q, setQ: (e) => set({ q: e.target.value }), qRes, qEmpty: !qn, qNone: !!qn && qRes.length === 0, qHas: qRes.length > 0,
-      showSheetList: ['filt', 'custom', 'hist', 'info'].includes(s.sheet), sheetTitle, sheetHint, sheetItems, sheetHasItems: sheetItems.length > 0,
+      showSheetList: ['filt', 'custom', 'hist', 'info', 'paus'].includes(s.sheet), hasPaus: nPaus > 0, nPaus, openPaus: () => set({ sheet: 'paus' }), sheetTitle, sheetHint, sheetItems, sheetHasItems: sheetItems.length > 0,
       openCustom: () => set({ sheet: 'custom' })
     };
   }
