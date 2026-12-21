@@ -1,0 +1,694 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Control</title>
+<meta name="description" content="Centro de control personal">
+<meta name="theme-color" content="#444CE7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Control">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icono-192.png">
+<link rel="apple-touch-icon" href="icons/icono-180.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app"><p style="font-family:system-ui;padding:24px;color:#5B6070">Abriendo…</p></div>
+<noscript>Esta app necesita JavaScript.</noscript>
+<template id="tpl">
+<div class="app {{themeClass}}" style="box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;position:relative">
+<div class="scroll" style="flex:1;overflow-y:auto;padding:22px 16px 20px;display:flex;flex-direction:column;gap:16px">
+
+<sc-if value="{{isInicio}}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;flex-direction:column;gap:16px">
+<div class="row" style="justify-content:space-between;align-items:flex-start">
+<div><p class="hint">{{hoyTxt}}</p><h1 style="margin:2px 0 0;font-size:27px;font-weight:700">Hola</h1></div>
+<div class="row" style="gap:8px">
+<button aria-label="Buscar" onClick="{{openBuscar}}" class="card" style="width:48px;height:48px;padding:0;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg></button>
+<button aria-label="Personalizar" onClick="{{openCustom}}" class="card" style="width:48px;height:48px;padding:0;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"></path><circle cx="16" cy="6" r="2"></circle><circle cx="10" cy="12" r="2"></circle><circle cx="18" cy="18" r="2"></circle></svg></button>
+</div>
+</div>
+<p style="margin:0;font-size:16px;line-height:1.45">{{saludo}}</p>
+<sc-if value="{{cardUrgente}}" hint-placeholder-val="{{ true }}">
+<button onClick="{{openUrg}}" class="card {{gl.done}}" style="background:var(--acs);border-color:transparent;display:flex;flex-direction:column;gap:8px;padding:16px;text-align:left;opacity:{{urgOp}}">
+<span class="row" style="justify-content:space-between;width:100%"><span style="font-size:12px;font-weight:700;color:{{urgTagColor}};letter-spacing:.04em">{{urgTag}}</span><span class="hint">{{urgFrente}}</span></span>
+<span style="font-size:19px;font-weight:700;line-height:1.3;text-decoration:{{urgDeco}}">{{urgTitle}}</span>
+<span class="hint" style="font-size:13px">{{urgSub}}</span>
+</button>
+</sc-if>
+<sc-if value="{{cardSemana}}" hint-placeholder-val="{{ true }}">
+<div class="card {{gl.cal}}" style="padding:12px;display:flex;flex-direction:column;gap:10px">
+<div class="row" style="justify-content:space-between"><p class="lbl">Próximos 7 días</p><button onClick="{{goCal}}" class="lnk">Calendario ›</button></div>
+<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px">
+<sc-for list="{{wk}}" as="w" hint-placeholder-count="7"><button onClick="{{w.pick}}" aria-label="{{w.aria}}" style="min-height:64px;border:1px solid {{w.bd}};border-radius:12px;background:{{w.bg}};color:{{w.fg}};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:4px 0"><span style="font-size:12px">{{w.dn}}</span><span style="font-size:16px;font-weight:700">{{w.n}}</span><span style="display:flex;gap:2px;height:6px"><sc-for list="{{w.dots}}" as="dot" hint-placeholder-count="1"><span style="width:6px;height:6px;border-radius:3px;background:{{dot}}"></span></sc-for></span></button></sc-for>
+</div>
+<p class="tip">{{wkHint}}</p>
+<sc-if value="{{wkHas}}" hint-placeholder-val="{{ true }}">
+<div class="list"><sc-for list="{{wkList}}" as="e" hint-placeholder-count="4"><button onClick="{{e.open}}" class="li {{e.gl}}" style="opacity:{{e.op}}"><span style="width:10px;height:10px;border-radius:5px;background:{{e.color}};flex:none"></span><span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:500;text-decoration:{{e.deco}}">{{e.title}}</span><span class="hint">{{e.sub}}</span></span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;text-align:right"><span class="hint">{{e.right}}</span><span style="font-size:12px;font-weight:600;color:{{e.tagColor}}">{{e.tag}}</span></span></button></sc-for></div>
+</sc-if>
+</div>
+</sc-if>
+<sc-if value="{{cardCuenta}}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;flex-direction:column;gap:8px">
+<p class="lbl">Cuenta regresiva</p>
+<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{cuentaReg}}" as="c" hint-placeholder-count="3"><button onClick="{{c.open}}" class="btn2 sm" style="display:flex;align-items:center;gap:8px;border-radius:999px"><span style="width:8px;height:8px;border-radius:4px;background:{{c.color}}"></span><span>{{c.title}}</span><b>{{c.cd}}</b></button></sc-for></div>
+</div>
+</sc-if>
+<sc-if value="{{hasPedido}}" hint-placeholder-val="{{ true }}">
+<button onClick="{{openPedido}}" class="card" style="display:flex;justify-content:space-between;align-items:center;text-align:left;border-color:var(--warn)">
+<span style="display:flex;flex-direction:column;gap:3px"><span class="lbl">Pedido del anaquel pendiente</span><span class="hint">{{pedidoResumen}}</span></span><span style="font-size:13px;font-weight:600;color:var(--warn)">{{pedidoCount}} ›</span>
+</button>
+</sc-if>
+<sc-if value="{{cardMaria}}" hint-placeholder-val="{{ true }}">
+<button onClick="{{goMaria}}" class="card {{gl.inv}}" style="display:flex;gap:12px;align-items:flex-start;text-align:left">
+<span style="width:12px;height:12px;border-radius:6px;background:{{mariaColor}};flex:none;margin-top:4px"></span>
+<span style="flex:1;display:flex;flex-direction:column;gap:4px"><span class="lbl">María en breve</span><span style="font-size:14px;line-height:1.4">{{mariaTitulo}} · {{bajosTxt}}</span><span class="hint">{{mariaNext}}</span></span><span class="mut" style="font-size:20px">›</span>
+</button>
+</sc-if>
+<sc-if value="{{cardDinero}}" hint-placeholder-val="{{ true }}">
+<button onClick="{{goDinero}}" class="card {{gl.hay}}" style="display:flex;justify-content:space-between;align-items:center;text-align:left">
+<span style="display:flex;flex-direction:column;gap:4px"><span class="lbl">Dinero en breve</span><span style="font-size:14px">Hay <b>{{hayTxt}}</b> · en 30 días pagas <b>{{sale30Txt}}</b> + tarjeta</span></span><span class="mut" style="font-size:20px">›</span>
+</button>
+</sc-if>
+<sc-if value="{{hasBandeja}}" hint-placeholder-val="{{ false }}">
+<div class="{{gl.band}}" style="display:flex;flex-direction:column;gap:8px;border-radius:16px">
+<div class="row" style="justify-content:space-between"><p class="lbl">Anotado, sin fecha · {{bandejaCount}}</p><span class="hint">ordénalo cuando puedas</span></div>
+<div class="list"><sc-for list="{{bandeja}}" as="b" hint-placeholder-count="1"><div class="li" style="flex-direction:column;align-items:stretch;gap:6px"><span style="font-size:15px">{{b.text}}</span><span class="hint">{{b.meta}}</span><span class="row" style="gap:6px"><button onClick="{{b.fecha}}" class="btn2" style="flex:1;min-height:44px;font-size:14px">Ponerle fecha</button><button onClick="{{b.listo}}" class="btn2" style="flex:1;min-height:44px;font-size:14px">Ya quedó</button></span></div></sc-for></div>
+</div>
+</sc-if>
+<sc-if value="{{hasMasAdelante}}" hint-placeholder-val="{{ true }}">
+<button onClick="{{toggleLater}}" class="card" style="display:flex;justify-content:space-between;align-items:center;text-align:left;min-height:56px">
+<span style="display:flex;flex-direction:column;gap:2px"><span class="lbl">Más adelante · {{masCount}}</span><span class="hint">cosas que pueden esperar, como {{masEjemplo}}</span></span><span class="mut">{{laterArrow}}</span>
+</button>
+<sc-if value="{{showLater}}" hint-placeholder-val="{{ false }}">
+<div class="list"><sc-for list="{{masAdelante}}" as="m" hint-placeholder-count="2"><button onClick="{{m.go}}" class="li"><span style="width:10px;height:10px;border-radius:5px;background:{{m.color}}"></span><span style="flex:1;font-size:15px">{{m.t}}<br><span class="hint">{{m.sub}}</span></span><span class="mut">›</span></button></sc-for></div>
+</sc-if>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{isCal}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:14px">
+<div class="row" style="justify-content:space-between">
+<div class="row" style="gap:4px"><button onClick="{{calPrev}}" aria-label="Antes" class="btn2" style="width:44px;min-height:44px;padding:0">‹</button><h1 style="margin:0 6px;font-size:20px;font-weight:700">{{calTitle}}</h1><button onClick="{{calNext}}" aria-label="Después" class="btn2" style="width:44px;min-height:44px;padding:0">›</button></div>
+<button onClick="{{calHoy}}" class="lnk">Hoy</button>
+</div>
+<div class="seg" role="tablist"><sc-for list="{{calViews}}" as="v" hint-placeholder-count="4"><button onClick="{{v.pick}}" class="{{v.on}}">{{v.name}}</button></sc-for></div>
+
+<sc-if value="{{hasBorrador}}" hint-placeholder-val="{{ false }}">
+<div class="card" style="border:2px dashed #F63D68;display:flex;flex-direction:column;gap:8px;background:rgba(246,61,104,.06)">
+<span style="align-self:flex-start;font-size:11px;font-weight:700;letter-spacing:.06em;color:#fff;background:#F63D68;padding:4px 8px;border-radius:6px">SIMULANDO · NO ESTÁ GUARDADO</span>
+<div style="font-size:16px;font-weight:700">{{bor.title}}</div>
+<p style="margin:0;font-size:14px;line-height:1.45">{{bor.rule}}</p>
+<sc-if value="{{bor.hasMoney}}" hint-placeholder-val="{{ false }}"><p style="margin:0;font-size:14px;font-weight:600">{{bor.money}}</p></sc-if>
+<div class="row" style="gap:8px"><button onClick="{{borGuardar}}" class="btn sm" style="flex:1">Guardar</button><button onClick="{{borAjustar}}" class="btn2 sm" style="flex:1">Ajustar</button><button onClick="{{borQuitar}}" class="btn2 sm" style="flex:1">Quitar</button></div>
+</div>
+</sc-if>
+
+<div class="row" style="gap:8px"><button onClick="{{openFilt}}" class="btn2 sm" style="flex:1">Qué se ve · {{filtTxt}} ▾</button><button onClick="{{progHoy}}" class="btn sm" style="flex:1">+ Programar o simular</button></div>
+
+<sc-if value="{{isMesView}}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;flex-direction:column;gap:14px">
+<div class="card" style="padding:8px">
+<div class="mut" style="display:grid;grid-template-columns:22px repeat(7,minmax(0,1fr));text-align:center;font-size:12px;margin-bottom:4px"><span style="font-size:10px">sem</span><span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
+<sc-for list="{{weeks}}" as="wr" hint-placeholder-count="5">
+<div style="display:grid;grid-template-columns:22px repeat(7,minmax(0,1fr));gap:2px;margin-bottom:2px">
+<span style="display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:{{wr.wc}}">{{wr.lbl}}</span>
+<sc-for list="{{wr.days}}" as="d" hint-placeholder-count="7"><button onClick="{{d.pick}}" aria-label="{{d.aria}}" style="height:46px;border:0;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;background:{{d.bg}};color:{{d.fg}};opacity:{{d.op}};box-shadow:{{d.ring}}"><span style="font-size:14px;font-weight:{{d.weight}}">{{d.n}}</span><span style="display:flex;gap:2px;height:6px"><sc-for list="{{d.dots}}" as="dot" hint-placeholder-count="1"><span style="width:6px;height:6px;border-radius:3px;background:{{dot.bg}};box-sizing:border-box;border:{{dot.bd}}"></span></sc-for></span></button></sc-for>
+</div>
+</sc-for>
+<sc-if value="{{hasPeriodos}}" hint-placeholder-val="{{ true }}">
+<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">
+<sc-for list="{{periodos}}" as="p" hint-placeholder-count="2"><button onClick="{{p.open}}" style="border:0;background:none;padding:0;text-align:left;display:flex;flex-direction:column;gap:4px;width:100%;min-height:44px;justify-content:center"><span style="position:relative;display:block;height:8px;border-radius:4px;background:var(--sf2);width:100%"><span style="position:absolute;left:{{p.l}};width:{{p.w}};top:0;height:8px;border-radius:4px;background:{{p.color}}"></span></span><span class="hint">{{p.title}} · {{p.sub}}</span></button></sc-for>
+</div>
+</sc-if>
+</div>
+<p class="tip">Punto relleno: algo que toca ese día. Punto con borde: fecha especial (por ejemplo un examen). Rosa: lo que estás simulando. "sem" cuenta las semanas de lo que simulas.</p>
+<div class="row" style="justify-content:space-between"><p class="lbl">{{dayTitle}}</p><button onClick="{{progDia}}" class="lnk">+ Agregar a este día</button></div>
+<sc-if value="{{dayEmpty}}" hint-placeholder-val="{{ false }}"><div class="tip" style="font-size:14px">Nada programado este día.</div></sc-if>
+<sc-if value="{{dayHas}}" hint-placeholder-val="{{ true }}"><div class="list"><sc-for list="{{dayItems}}" as="e" hint-placeholder-count="2"><button onClick="{{e.open}}" class="li {{e.gl}}" style="opacity:{{e.op}}"><span style="width:10px;height:10px;border-radius:5px;background:{{e.color}};flex:none"></span><span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:500;text-decoration:{{e.deco}}">{{e.title}}</span><span class="hint">{{e.sub}}</span></span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;text-align:right"><span style="font-size:14px;font-weight:600">{{e.right}}</span><span style="font-size:12px;font-weight:600;color:{{e.tagColor}}">{{e.tag}}</span></span></button></sc-for></div></sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{isAnioView}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:10px">
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+<sc-for list="{{anio}}" as="m" hint-placeholder-count="12"><button onClick="{{m.open}}" class="card" style="padding:6px;display:flex;flex-direction:column;gap:4px;border-color:{{m.bd}}"><span style="font-size:12px;font-weight:700;text-align:left">{{m.name}}</span><span style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;width:100%"><sc-for list="{{m.cells}}" as="c" hint-placeholder-count="30"><span style="height:13px;border-radius:3px;background:{{c.bg}};color:{{c.fg}};font-size:8px;line-height:13px;text-align:center;box-shadow:{{c.ring}}">{{c.n}}</span></sc-for></span><span class="hint" style="font-size:11px;text-align:left">{{m.count}}</span></button></sc-for>
+</div>
+<p class="tip">Cada cuadrito es un día; el color es del frente que tiene algo ese día. Toca un mes para abrirlo.</p>
+</div>
+</sc-if>
+
+<sc-if value="{{isLineaView}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:12px">
+<div class="fld">Cuánto tiempo ver<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{tlRanges}}" as="r" hint-placeholder-count="5"><button onClick="{{r.pick}}" class="chip {{r.on}}">{{r.name}}</button></sc-for></div></div>
+<div class="card" style="padding:12px;display:flex;flex-direction:column;gap:14px">
+<div style="position:relative;height:18px"><sc-for list="{{tlMonths}}" as="m" hint-placeholder-count="4"><span style="position:absolute;left:{{m.l}};font-size:12px;color:var(--mut);border-left:1px solid var(--line);padding-left:3px;height:18px;white-space:nowrap">{{m.name}}</span></sc-for></div>
+<sc-for list="{{tlRows}}" as="r" hint-placeholder-count="5"><button onClick="{{r.open}}" style="border:0;background:none;padding:0;text-align:left;display:flex;flex-direction:column;gap:5px;width:100%"><span class="row" style="justify-content:space-between;width:100%;gap:8px"><span style="font-size:14px;font-weight:600;color:{{r.tc}}">{{r.title}}</span><span class="hint" style="text-align:right">{{r.sub}}</span></span><span style="position:relative;display:block;height:24px;background:var(--sf2);border-radius:6px;overflow:hidden;width:100%;outline:{{r.ol}}"><sc-for list="{{r.marks}}" as="mk" hint-placeholder-count="3"><span style="position:absolute;left:{{mk.l}};width:{{mk.w}};top:{{mk.t}};height:{{mk.h}};background:{{mk.c}};opacity:{{mk.o}};border-radius:2px;box-sizing:border-box;border:{{mk.bd}}"></span></sc-for><span style="position:absolute;left:{{r.hoy}};top:0;bottom:0;width:2px;background:var(--ink)"></span></span></button></sc-for>
+<sc-if value="{{tlEmpty}}" hint-placeholder-val="{{ false }}"><p class="hint" style="font-size:14px">No hay nada en este rango con lo que elegiste ver.</p></sc-if>
+</div>
+<p class="tip">La raya negra es hoy. Cada marca es un día que toca; las marcas con borde son fechas especiales (exámenes, entregas). La barra clara es toda la ventana. A la derecha: cuántas veces, semanas, horas y dinero.</p>
+</div>
+</sc-if>
+
+<sc-if value="{{isDinView}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:12px">
+<div class="seg"><sc-for list="{{cdTabs}}" as="v" hint-placeholder-count="3"><button onClick="{{v.pick}}" class="{{v.on}}">{{v.name}}</button></sc-for></div>
+<p class="tip">{{cdHint}}</p>
+<sc-if value="{{cdNone}}" hint-placeholder-val="{{ false }}"><div class="tip" style="font-size:14px">Nada en este periodo.</div></sc-if>
+<sc-for list="{{cdGroups}}" as="gr" hint-placeholder-count="3">
+<div style="display:flex;flex-direction:column;gap:8px">
+<div class="row" style="justify-content:space-between"><p class="lbl"><span style="color:{{gr.color}}">{{gr.ico}}</span> {{gr.name}}</p><span style="font-size:14px;font-weight:700;color:{{gr.color}}">{{gr.total}}</span></div>
+<div class="list"><sc-for list="{{gr.rows}}" as="e" hint-placeholder-count="2"><button onClick="{{e.go}}" class="li"><span style="width:10px;height:10px;border-radius:5px;background:{{e.color}};flex:none"></span><span style="flex:1;font-size:15px">{{e.title}}<br><span class="hint">{{e.sub}}</span></span><span style="font-size:14px;font-weight:700;color:{{e.vc}}">{{e.v}}</span></button></sc-for></div>
+</div>
+</sc-for>
+</div>
+</sc-if>
+</div>
+</sc-if>
+
+
+
+<sc-if value="{{isDinero}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:16px">
+<div><p class="hint">Solo tus movimientos</p><h1 style="margin:2px 0 0;font-size:27px;font-weight:700">Dinero</h1></div>
+<button onClick="{{repHay}}" class="card {{gl.hay}}" style="text-align:left;display:flex;flex-direction:column;gap:4px;padding:16px">
+<span class="row" style="justify-content:space-between;width:100%"><span class="lbl">Cuánto hay</span><span class="mut">›</span></span>
+<span style="font-size:34px;font-weight:700;letter-spacing:-.02em">{{hayTxt}}</span>
+<span class="hint">{{hayDesglose}}</span>
+<span style="font-size:13px;color:var(--ac);font-weight:600">De dónde viene cada centavo</span>
+</button>
+<button onClick="{{rep30}}" class="card" style="text-align:left;display:flex;flex-direction:column;gap:8px;padding:16px">
+<span class="row" style="justify-content:space-between;width:100%"><span class="lbl">Próximos 30 días</span><span class="mut">›</span></span>
+<span style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%">
+<span style="display:flex;flex-direction:column"><span class="hint">Vas a pagar</span><span style="font-size:21px;font-weight:700;color:var(--red)">− {{sale30Txt}}</span></span>
+<span style="display:flex;flex-direction:column"><span class="hint">Vas a recibir</span><span style="font-size:21px;font-weight:700;color:var(--ok)">+ {{entra30Txt}}</span></span>
+</span>
+<span class="hint">Además se cargan {{tdc30Txt}} a tu tarjeta de crédito · {{prox30Txt}}</span>
+<span style="font-size:13px;color:var(--ac);font-weight:600">Qué debes y qué recibes, fecha por fecha</span>
+</button>
+<button onClick="{{goEstr}}" class="card {{gl.estr}}" style="text-align:left;display:flex;flex-direction:column;gap:6px;border-left:4px solid var(--ac)">
+<span class="row" style="justify-content:space-between;width:100%"><span class="lbl">Estrategia</span><span style="font-size:12px;font-weight:600;color:var(--ac);background:var(--acs);padding:3px 8px;border-radius:999px">{{estrTag}}</span></span>
+<span style="font-size:15px;line-height:1.4;font-weight:500">{{estrNombre}}</span>
+<span class="hint">{{estrSub}}</span>
+</button>
+<div style="display:flex;flex-direction:column;gap:8px">
+<div class="row" style="justify-content:space-between"><p class="lbl">Movimientos</p><button onClick="{{goMovs}}" class="lnk">Ver todos ›</button></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">
+<button onClick="{{openGasto}}" class="btn sm" style="padding:0 6px">− Gasto</button>
+<button onClick="{{openIngreso}}" class="btn sm" style="background:var(--ok);padding:0 6px">+ Ingreso</button>
+<button onClick="{{openMover}}" class="btn2 sm" style="padding:0 6px">⇄ Mover</button>
+</div>
+<sc-if value="{{noGastos}}" hint-placeholder-val="{{ false }}"><div class="tip" style="font-size:14px">Todavía no hay movimientos.</div></sc-if>
+<sc-if value="{{hasGastos}}" hint-placeholder-val="{{ true }}"><div class="list"><sc-for list="{{movs5}}" as="g" hint-placeholder-count="3"><button onClick="{{g.open}}" class="li {{g.gl}}"><span style="width:30px;height:30px;border-radius:15px;background:{{g.bg}};color:{{g.fg}};display:flex;align-items:center;justify-content:center;font-weight:700;flex:none">{{g.ico}}</span><span style="flex:1;font-size:15px">{{g.concepto}}<br><span class="hint">{{g.meta}}</span></span><span style="font-size:14px;font-weight:700;color:{{g.color}}">{{g.montoTxt}}</span></button></sc-for></div></sc-if>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<p class="lbl">Apartados</p>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+<sc-for list="{{apartados}}" as="a" hint-placeholder-count="4"><button onClick="{{a.open}}" class="card {{a.gl}}" style="text-align:left;display:flex;flex-direction:column;gap:6px;min-height:84px"><span class="row" style="gap:8px"><span style="width:10px;height:10px;border-radius:5px;background:{{a.color}}"></span><span style="font-size:16px;font-weight:600">{{a.name}}</span></span><span class="hint">{{a.status}}</span></button></sc-for>
+</div>
+</div>
+<div class="list" style="background:transparent;border-style:dashed">
+<button onClick="{{repDeuda}}" class="li {{gl.deuda}}"><span style="flex:1;font-size:14px" class="mut">Deuda total<br><span class="hint">tarjeta y moto, con todos sus detalles</span></span><span style="font-size:14px;font-weight:600">{{deudaTxt}}</span><span class="mut">›</span></button>
+<button onClick="{{repMes}}" class="li"><span style="flex:1;font-size:14px" class="mut">Lo que pasa cada mes<br><span class="hint">pagos, ingresos y cargos que se repiten</span></span><span class="mut">›</span></button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isEstr}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:16px">
+<button onClick="{{goDinero}}" class="lnk">‹ Dinero</button>
+<div style="margin-top:-10px"><p class="hint">Dinero</p><h1 style="margin:2px 0 0;font-size:27px;font-weight:700">Estrategias</h1></div>
+<sc-if value="{{hasActiva}}" hint-placeholder-val="{{ false }}"><button onClick="{{activa.open}}" class="card" style="text-align:left;display:flex;flex-direction:column;gap:6px;border:2px solid var(--ac)"><span style="align-self:flex-start;font-size:11px;font-weight:700;letter-spacing:.06em;color:#fff;background:var(--ac);padding:4px 8px;border-radius:6px">EN CURSO</span><span style="font-size:16px;font-weight:700">{{activa.nombre}}</span><span class="hint">{{activa.sub}}</span><span style="font-size:13px;color:var(--ac);font-weight:600">Ver reporte: qué cambió ›</span></button></sc-if>
+<sc-if value="{{noActiva}}" hint-placeholder-val="{{ true }}"><div class="tip" style="font-size:14px">Todavía no tienes una estrategia en curso. Arma una en el simulador, guárdala y compárala con otras.</div></sc-if>
+<button onClick="{{nuevaEstr}}" class="btn">+ Nueva estrategia (simulador)</button>
+<sc-if value="{{hasGuardadas}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:8px">
+<p class="lbl">Guardadas para comparar</p>
+<p class="tip">Ordenadas por la que te deja más dinero. Toca una para ver su reporte, aplicarla o ajustarla.</p>
+<div class="list">
+<div class="li" style="min-height:34px;font-size:11px;color:var(--mut)"><span style="flex:1.6">Estrategia</span><span style="flex:1;text-align:right">Te queda</span><span style="flex:1;text-align:right">Debes</span><span style="flex:1;text-align:right">Extra/mes</span></div>
+<sc-for list="{{guardadas}}" as="o" hint-placeholder-count="2"><button onClick="{{o.open}}" class="li" style="font-size:13px"><span style="flex:1.6;font-weight:600">{{o.nombre}}<br><span class="hint" style="font-weight:400">{{o.sub}}</span></span><span style="flex:1;text-align:right;font-weight:700">{{o.tienes}}</span><span style="flex:1;text-align:right">{{o.debes}}</span><span style="flex:1;text-align:right">{{o.extra}}</span></button></sc-for>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{hasHistEstr}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:8px">
+<p class="lbl">Historial</p>
+<div class="list" style="background:transparent;border-style:dashed"><sc-for list="{{histEstr}}" as="o" hint-placeholder-count="1"><button onClick="{{o.open}}" class="li"><span style="flex:1;font-size:14px;color:var(--mut)">{{o.nombre}}<br><span class="hint">{{o.sub}}</span></span><span class="mut">›</span></button></sc-for></div>
+</div>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{isSim}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:16px">
+<button onClick="{{goEstr}}" class="lnk">‹ Estrategias</button>
+<div style="margin-top:-10px"><p class="hint">Estrategias</p><h1 style="margin:2px 0 0;font-size:27px;font-weight:700">Simulador</h1><p class="tip" style="margin-top:6px">Aquí nada se mueve de verdad. Los pasos van en orden: cada uno usa el dinero que dejó el anterior, y no te deja usar dinero o crédito que no tienes.</p></div>
+<label class="fld">Nombre de la estrategia<input class="inp" placeholder="Ej. Pagar tarjeta y camilla a meses" value="{{smNombre}}" onChange="{{smNombreSet}}"></label>
+<sc-if value="{{smEmpty}}" hint-placeholder-val="{{ false }}"><div class="tip" style="font-size:14px">Todavía no hay pasos. Agrega uno abajo o carga el ejemplo de la camilla.</div></sc-if>
+<sc-for list="{{smSteps}}" as="st" hint-placeholder-count="2">
+<div class="card" style="display:flex;flex-direction:column;gap:12px;border-left:4px solid {{st.color}}">
+<div class="row" style="justify-content:space-between"><p class="lbl"><span style="color:{{st.color}}">{{st.ico}}</span> Paso {{st.n}} · {{st.label}}</p><span class="row" style="gap:4px"><button onClick="{{st.up}}" aria-label="Subir paso" class="btn2" style="width:44px;min-height:44px;padding:0">↑</button><button onClick="{{st.remove}}" aria-label="Quitar paso" class="btn2" style="width:44px;min-height:44px;padding:0">×</button></span></div>
+<sc-if value="{{st.isCompra}}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;flex-direction:column;gap:12px">
+<div class="row" style="gap:8px;align-items:flex-end"><label class="fld" style="flex:1.3">Qué<input class="inp" placeholder="Camilla" value="{{st.que}}" onChange="{{st.f.que}}"></label><label class="fld" style="flex:1">Precio<input class="inp" inputMode="decimal" placeholder="$ 0" value="{{st.precio}}" onChange="{{st.f.precio}}"></label></div>
+<div class="fld">Descuentos<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><button onClick="{{st.toggleAsoc}}" class="chip {{st.asocOn}}">Asociado Walmart 10%</button><input class="inp" inputMode="decimal" aria-label="Otro descuento en porcentaje" placeholder="otro %" value="{{st.extra}}" onChange="{{st.f.extra}}" style="width:96px"></div></div>
+<sc-if value="{{st.hasDesc}}" hint-placeholder-val="{{ false }}"><p style="margin:0;font-size:14px;color:var(--ok);font-weight:600">{{st.descTxt}}</p></sc-if>
+<label class="fld">Con qué la pagas<select class="inp" value="{{st.con}}" onChange="{{st.f.con}}"><option value="Tarjeta">Tarjeta de crédito</option><option>Débito</option><option>Efectivo</option><option>Dinero reunido</option><option>Dinero de María</option></select></label>
+<sc-if value="{{st.esTdc}}" hint-placeholder-val="{{ true }}"><div class="fld">Cómo<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{st.formas}}" as="f" hint-placeholder-count="3"><button onClick="{{f.pick}}" class="chip {{f.on}}">{{f.name}}</button></sc-for></div></div></sc-if>
+<sc-if value="{{st.aMeses}}" hint-placeholder-val="{{ true }}"><div class="row" style="gap:8px;align-items:flex-end"><label class="fld" style="flex:1">Meses<select class="inp" value="{{st.meses}}" onChange="{{st.f.meses}}"><option>3</option><option>6</option><option>9</option><option>10</option><option>12</option><option>13</option><option>15</option><option>18</option><option>20</option><option>24</option></select></label><sc-if value="{{st.conInt}}" hint-placeholder-val="{{ false }}"><label class="fld" style="flex:1">Tasa anual %<input class="inp" inputMode="decimal" placeholder="ej. 45" value="{{st.tasa}}" onChange="{{st.f.tasa}}"></label></sc-if></div></sc-if>
+</div>
+</sc-if>
+<sc-if value="{{st.isPago}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:12px">
+<div class="row" style="gap:8px;align-items:flex-end"><label class="fld" style="flex:1">Monto<input class="inp" inputMode="decimal" placeholder="$ 0" value="{{st.monto}}" onChange="{{st.f.monto}}"></label><label class="fld" style="flex:1">A qué deuda<select class="inp" value="{{st.a}}" onChange="{{st.f.a}}"><option value="Tarjeta">Tarjeta de crédito</option><option>Moto</option></select></label></div>
+<label class="fld">Con qué dinero<select class="inp" value="{{st.con}}" onChange="{{st.f.con}}"><option>Dinero reunido</option><option>Débito</option><option>Efectivo</option><option>Dinero de María</option></select></label>
+<button onClick="{{st.todo}}" class="btn2 sm" style="font-size:13px;align-self:flex-start">{{st.todoTxt}}</button>
+</div>
+</sc-if>
+<sc-if value="{{st.isIngreso}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:12px">
+<div class="row" style="gap:8px;align-items:flex-end"><label class="fld" style="flex:1">Monto<input class="inp" inputMode="decimal" placeholder="$ 0" value="{{st.monto}}" onChange="{{st.f.monto}}"></label><label class="fld" style="flex:1.3">De dónde viene<input class="inp" placeholder="clases, pensión, venta" value="{{st.origen}}" onChange="{{st.f.origen}}"></label></div>
+<label class="fld">A dónde llega<select class="inp" value="{{st.a}}" onChange="{{st.f.a}}"><option>Débito</option><option>Efectivo</option><option>Dinero reunido</option><option>Dinero de María</option></select></label>
+<div class="fld">Cuántas veces<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><sc-for list="{{st.veces}}" as="f" hint-placeholder-count="2"><button onClick="{{f.pick}}" class="chip {{f.on}}">{{f.name}}</button></sc-for><sc-if value="{{st.cadaMes}}" hint-placeholder-val="{{ false }}"><input class="inp" inputMode="numeric" aria-label="Por cuántos meses" placeholder="meses" value="{{st.meses}}" onChange="{{st.f.meses}}" style="width:90px"></sc-if></div></div>
+</div>
+</sc-if>
+<sc-if value="{{st.isMover}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:12px">
+<label class="fld">Monto<input class="inp" inputMode="decimal" placeholder="$ 0" value="{{st.monto}}" onChange="{{st.f.monto}}"></label>
+<div class="row" style="gap:8px;align-items:flex-end"><label class="fld" style="flex:1">De<select class="inp" value="{{st.de}}" onChange="{{st.f.de}}"><option>Dinero reunido</option><option>Débito</option><option>Efectivo</option><option>Dinero de María</option><option>Dinero guardado</option><option value="Tarjeta">Tarjeta de crédito (pedirle)</option></select></label><span style="padding-bottom:14px" class="mut">→</span><label class="fld" style="flex:1">A<select class="inp" value="{{st.a}}" onChange="{{st.f.a}}"><option>Débito</option><option>Efectivo</option><option>Dinero reunido</option><option>Dinero de María</option><option>Dinero guardado</option></select></label></div>
+<sc-if value="{{st.esPedir}}" hint-placeholder-val="{{ false }}"><label class="fld">Comisión que te cobran ($)<input class="inp" inputMode="decimal" placeholder="revisa tu estado de cuenta" value="{{st.comision}}" onChange="{{st.f.comision}}"></label></sc-if>
+</div>
+</sc-if>
+<sc-if value="{{st.hasErr}}" hint-placeholder-val="{{ false }}"><p style="margin:0;font-size:14px;color:var(--red);font-weight:600">✕ {{st.err}}</p></sc-if>
+<sc-if value="{{st.hasEf}}" hint-placeholder-val="{{ true }}"><div class="stat" style="display:flex;flex-direction:column;gap:3px;padding:10px 12px"><span class="hint" style="font-weight:600">Después de este paso</span><sc-for list="{{st.ef}}" as="x" hint-placeholder-count="2"><span style="font-size:13px">{{x.k}}: {{x.a}} → <b style="color:{{x.c}}">{{x.b}}</b></span></sc-for><sc-if value="{{st.hasNota}}" hint-placeholder-val="{{ false }}"><span style="font-size:13px;font-weight:600">{{st.nota}}</span></sc-if></div></sc-if>
+</div>
+</sc-for>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+<button onClick="{{smAddPago}}" class="btn2 sm">− Pago a deuda</button>
+<button onClick="{{smAddCompra}}" class="btn2 sm">− Compra</button>
+<button onClick="{{smAddIngreso}}" class="btn2 sm">+ Ingreso</button>
+<button onClick="{{smAddMover}}" class="btn2 sm">⇄ Mover dinero</button>
+</div>
+<sc-if value="{{smEmpty}}" hint-placeholder-val="{{ false }}"><button onClick="{{smEjemplo}}" class="lnk" style="text-align:center">Cargar ejemplo: pagar la tarjeta con lo reunido y la camilla a meses</button></sc-if>
+
+<div class="card" style="display:flex;flex-direction:column;gap:12px;border:2px solid var(--ac)">
+<span style="align-self:flex-start;font-size:11px;font-weight:700;letter-spacing:.06em;color:#fff;background:var(--ac);padding:4px 8px;border-radius:6px">REPORTE DE LA ESTRATEGIA</span>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+<sc-for list="{{smKpis}}" as="k" hint-placeholder-count="4"><div class="stat" style="padding:10px 12px"><p class="hint">{{k.k}}</p><div style="font-size:17px;font-weight:700;color:{{k.c}}">{{k.v}}</div><p class="hint" style="font-size:11.5px">{{k.sub}}</p></div></sc-for>
+</div>
+<p class="lbl">Paso a paso: cómo quedas después de cada uno</p>
+<p class="tip">Cada paso usa lo que dejó el anterior. En verde lo que mejora, en rojo lo que empeora; lo gris no cambió.</p>
+<sc-for list="{{smPasos}}" as="p" hint-placeholder-count="3"><div class="stat" style="display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-left:4px solid {{p.color}}"><b style="font-size:14px;line-height:1.35">{{p.t}}</b><sc-for list="{{p.rows}}" as="x" hint-placeholder-count="4"><span class="row" style="justify-content:space-between;gap:8px;font-size:13px;opacity:{{x.op}}"><span>{{x.k}}</span><b style="color:{{x.c}};text-align:right">{{x.v}}</b></span></sc-for><sc-if value="{{p.hasNota}}" hint-placeholder-val="{{ false }}"><span style="font-size:12.5px;line-height:1.4;color:var(--mut)">{{p.nota}}</span></sc-if></div></sc-for>
+<p class="lbl">Al final: todo junto</p>
+<div class="row" style="gap:12px;flex-wrap:wrap;font-size:12px"><span style="color:var(--ok);font-weight:600">▲ mejor para ti</span><span style="color:var(--red);font-weight:600">▼ peor para ti</span><span class="mut">= se queda igual</span></div>
+<div class="list"><sc-for list="{{smRows}}" as="r" hint-placeholder-count="6"><div class="li" style="min-height:50px;font-size:14px;opacity:{{r.op}};background:{{r.bg}}"><span style="flex:1.4;display:flex;flex-direction:column"><span style="font-weight:{{r.w}}">{{r.k}}</span><span style="font-size:12px;font-weight:700;color:{{r.c}}">{{r.delta}}</span></span><span style="flex:1;text-align:right;font-size:13px" class="mut">{{r.a}}</span><span style="flex:1;text-align:right;font-weight:700;color:{{r.c}}">{{r.b}}</span></div></sc-for></div>
+<p class="lbl">Después: lo que pasaría cada mes por este plan</p>
+<sc-if value="{{smMesNone}}" hint-placeholder-val="{{ false }}"><div class="tip" style="font-size:14px">Este plan no deja pagos ni ingresos para los próximos meses.</div></sc-if>
+<sc-if value="{{smMesHas}}" hint-placeholder-val="{{ true }}"><div class="list"><sc-for list="{{smMeses}}" as="m" hint-placeholder-count="3"><div class="li" style="flex-direction:column;align-items:stretch;gap:4px"><span class="row" style="justify-content:space-between"><b style="font-size:14px">{{m.mes}}</b><span style="font-size:13px;font-weight:700;color:{{m.c}}">{{m.neto}}</span></span><sc-for list="{{m.ev}}" as="x" hint-placeholder-count="1"><span style="font-size:13px"><span style="color:{{x.c}};font-weight:700">{{x.s}}</span> {{x.t}}</span></sc-for></div></sc-for></div></sc-if>
+<sc-if value="{{smHasWarn}}" hint-placeholder-val="{{ false }}"><p style="margin:0;font-size:13px;color:var(--red);font-weight:600">{{smWarn}}</p></sc-if>
+<div class="row" style="gap:8px"><button onClick="{{guardarEstr}}" class="btn2" style="flex:1">Guardar estrategia</button><button onClick="{{aplicar}}" class="btn" style="flex:1">Aplicar ahora</button></div>
+<p class="tip">Aplicar hace los pasos de verdad en este orden, registra cada movimiento y agenda las mensualidades en tu calendario. Se guarda en el historial y lo puedes deshacer.</p>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isCuentas}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:16px">
+<button onClick="{{goDinero}}" class="lnk">‹ Dinero</button>
+<div style="margin-top:-10px"><p class="hint">Apartado</p><h1 style="margin:2px 0 0;font-size:27px;font-weight:700">Cuentas</h1></div>
+<sc-for list="{{ctaGroups}}" as="gr" hint-placeholder-count="3">
+<div style="display:flex;flex-direction:column;gap:8px">
+<p class="lbl">{{gr.name}}</p>
+<sc-if value="{{gr.hasNote}}" hint-placeholder-val="{{ false }}"><p class="tip">{{gr.note}}</p></sc-if>
+<div class="list {{gr.gl}}" style="border-style:{{gr.bs}}"><sc-for list="{{gr.rows}}" as="c" hint-placeholder-count="2"><button onClick="{{c.open}}" class="li"><span style="width:36px;height:36px;border-radius:10px;background:var(--sf2);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--mut);flex:none">{{c.ico}}</span><span style="flex:1;font-size:15px;font-weight:500">{{c.name}}<br><span class="hint" style="font-weight:400">{{c.sub}}</span></span><span style="display:flex;flex-direction:column;align-items:flex-end"><span style="font-size:15px;font-weight:700;color:{{c.color}}">{{c.txt}}</span><span class="hint">{{c.lbl}}</span></span></button></sc-for></div>
+</div>
+</sc-for>
+<sc-if value="{{hasSinCuenta}}" hint-placeholder-val="{{ false }}"><button onClick="{{asignarCuenta}}" class="card" style="text-align:left;display:flex;justify-content:space-between;align-items:center;border-color:var(--warn)"><span class="hint" style="font-size:13px;color:var(--ink)">{{sinCuentaTxt}}</span><span style="color:var(--warn);font-weight:600;font-size:14px">Asignar ›</span></button></sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{isMovs}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:14px">
+<button onClick="{{goDinero}}" class="lnk">‹ Dinero</button>
+<h1 style="margin:-10px 0 0;font-size:27px;font-weight:700">Movimientos</h1>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px"><button onClick="{{openGasto}}" class="btn sm" style="padding:0 6px">− Gasto</button><button onClick="{{openIngreso}}" class="btn sm" style="background:var(--ok);padding:0 6px">+ Ingreso</button><button onClick="{{openMover}}" class="btn2 sm" style="padding:0 6px">⇄ Mover</button></div>
+<div class="seg"><sc-for list="{{movFiltros}}" as="f" hint-placeholder-count="4"><button onClick="{{f.pick}}" class="{{f.on}}">{{f.name}}</button></sc-for></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div class="stat"><p class="hint">Entró</p><div style="font-size:18px;font-weight:700;color:var(--ok)">{{movEntro}}</div></div><div class="stat"><p class="hint">Salió</p><div style="font-size:18px;font-weight:700;color:var(--red)">{{movSalio}}</div></div></div>
+<p class="tip">+ verde: entra dinero. − rojo: sale. ⇄ gris: lo moviste entre tus cuentas. Toca uno para ver su reporte completo.</p>
+<sc-if value="{{movNone}}" hint-placeholder-val="{{ false }}"><div class="tip" style="font-size:14px">Nada por aquí todavía.</div></sc-if>
+<sc-if value="{{movHas}}" hint-placeholder-val="{{ true }}"><div class="list"><sc-for list="{{movList}}" as="g" hint-placeholder-count="4"><button onClick="{{g.open}}" class="li {{g.gl}}"><span style="width:30px;height:30px;border-radius:15px;background:{{g.bg}};color:{{g.fg}};display:flex;align-items:center;justify-content:center;font-weight:700;flex:none">{{g.ico}}</span><span style="flex:1;font-size:15px">{{g.concepto}}<br><span class="hint">{{g.meta}}</span></span><span style="font-size:14px;font-weight:700;color:{{g.color}}">{{g.montoTxt}}</span></button></sc-for></div></sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{isCuenta}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:16px">
+<button onClick="{{ct.goBack}}" class="lnk">‹ Cuentas</button>
+<div style="margin-top:-10px"><p class="hint">{{ct.tipo}}</p><h1 style="margin:2px 0 0;font-size:27px;font-weight:700">{{ct.name}}</h1></div>
+<div class="stat {{ct.gl}}" style="display:flex;flex-direction:column;gap:6px"><p class="hint">{{ct.q}}</p><div style="font-size:26px;font-weight:700;color:{{ct.color}}">{{ct.big}}</div><sc-if value="{{ct.hasBar}}" hint-placeholder-val="{{ false }}"><span style="display:block;height:10px;border-radius:5px;background:var(--sf);overflow:hidden"><span style="display:block;height:10px;border-radius:5px;width:{{ct.bar}};background:var(--warn);transition:width .9s ease-out"></span></span></sc-if><p class="hint" style="font-size:13px">{{ct.sub}}</p></div>
+<sc-if value="{{ct.hasAlert}}" hint-placeholder-val="{{ false }}"><div class="card" style="border-color:var(--warn);display:flex;flex-direction:column;gap:10px"><p style="margin:0;font-size:14px;line-height:1.45"><b style="color:var(--warn)">Métele dinero.</b> {{ct.alert}}</p><button onClick="{{ct.meter}}" class="btn sm">⇄ Meterle dinero</button></div></sc-if>
+<sc-if value="{{ct.isGuardado}}" hint-placeholder-val="{{ false }}"><div class="card" style="display:flex;flex-direction:column;gap:10px"><span style="align-self:flex-start;font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--mut);background:var(--sf2);padding:4px 8px;border-radius:6px">GUARDADO · NO CUENTA EN "CUÁNTO HAY"</span><label class="fld">Dónde está<input class="inp" placeholder="Ej. sobre en el cajón, cuenta de ahorro" value="{{ct.donde}}" onChange="{{ct.setDonde}}"></label><label class="fld">De dónde salió<input class="inp" placeholder="Ej. aguinaldo, venta" value="{{ct.origen}}" onChange="{{ct.setOrigen}}"></label></div></sc-if>
+<sc-if value="{{ct.hasMedios}}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-direction:column;gap:6px"><p class="lbl">Sus dos tarjetas</p><div class="row" style="gap:8px"><sc-for list="{{ct.medios}}" as="m" hint-placeholder-count="2"><div class="stat" style="flex:1"><p class="hint">{{m.name}}</p><div style="font-size:14px;font-weight:600">{{m.txt}}</div></div></sc-for></div></div></sc-if>
+<div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{ct.actions}}" as="a" hint-placeholder-count="2"><button onClick="{{a.go}}" class="{{a.cls}}" style="flex:1 1 40%">{{a.name}}</button></sc-for></div>
+<div style="display:flex;flex-direction:column;gap:8px"><p class="lbl">{{ct.cargosLbl}}</p>
+<sc-if value="{{ct.noCargos}}" hint-placeholder-val="{{ false }}"><div class="tip" style="font-size:14px">{{ct.cargosVacio}}</div></sc-if>
+<sc-if value="{{ct.hasCargos}}" hint-placeholder-val="{{ true }}"><div class="list"><sc-for list="{{ct.cargos}}" as="e" hint-placeholder-count="2"><button onClick="{{e.open}}" class="li"><span style="width:10px;height:10px;border-radius:5px;background:{{e.color}};flex:none"></span><span style="flex:1;font-size:15px;font-weight:500">{{e.title}}<br><span class="hint" style="font-weight:400">{{e.sub}}</span></span><span style="display:flex;flex-direction:column;align-items:flex-end"><span style="font-size:14px;font-weight:700">{{e.amt}}</span><span class="hint">{{e.right}}</span></span></button></sc-for></div></sc-if>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px"><p class="lbl">Movimientos de esta cuenta</p>
+<sc-if value="{{ct.noMovs}}" hint-placeholder-val="{{ false }}"><div class="tip" style="font-size:14px">Sin movimientos registrados.</div></sc-if>
+<sc-if value="{{ct.hasMovs}}" hint-placeholder-val="{{ true }}"><div class="list"><sc-for list="{{ct.movs}}" as="g" hint-placeholder-count="2"><button onClick="{{g.open}}" class="li {{g.gl}}"><span style="width:30px;height:30px;border-radius:15px;background:{{g.bg}};color:{{g.fg}};display:flex;align-items:center;justify-content:center;font-weight:700;flex:none">{{g.ico}}</span><span style="flex:1;font-size:15px">{{g.concepto}}<br><span class="hint">{{g.meta}}</span></span><span style="font-size:14px;font-weight:700;color:{{g.color}}">{{g.montoTxt}}</span></button></sc-for></div></sc-if>
+</div>
+<sc-if value="{{ct.hasDetalle}}" hint-placeholder-val="{{ false }}"><button onClick="{{ct.detalle}}" class="list li" style="border-style:dashed;background:transparent"><span style="flex:1;font-size:14px" class="mut">Detalles de la tarjeta<br><span class="hint">corte, anualidad, IVA, atraso</span></span><span class="mut">›</span></button></sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{isSub}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:16px">
+<button onClick="{{sb.goBack}}" class="lnk">‹ {{sb.back}}</button>
+<div style="margin-top:-10px"><p class="hint">{{sb.kicker}}</p><h1 style="margin:2px 0 0;font-size:27px;font-weight:700">{{sb.title}}</h1></div>
+<div class="stat {{sb.gl}}" style="display:flex;flex-direction:column;gap:6px;border-left:4px solid {{sb.color}}"><p class="hint">{{sb.q}}</p><div style="font-size:22px;font-weight:700">{{sb.big}}</div><sc-if value="{{sb.hasBar}}" hint-placeholder-val="{{ false }}"><span style="display:block;height:10px;border-radius:5px;background:var(--sf);overflow:hidden"><span style="display:block;height:10px;border-radius:5px;width:{{sb.bar}};background:{{sb.color}};transition:width .9s ease-out"></span></span></sc-if><p class="hint" style="font-size:13px">{{sb.bigSub}}</p></div>
+<div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{sb.actions}}" as="a" hint-placeholder-count="2"><button onClick="{{a.go}}" class="{{a.cls}}" style="flex:1 1 40%">{{a.name}}</button></sc-for></div>
+<sc-if value="{{sb.hasRows}}" hint-placeholder-val="{{ true }}"><div class="list" style="background:transparent;border-style:dashed"><sc-for list="{{sb.rows}}" as="r" hint-placeholder-count="4"><button onClick="{{r.go}}" class="li" style="min-height:48px;justify-content:space-between"><span class="mut" style="font-size:14px">{{r.k}}</span><span style="font-size:14px;font-weight:600;text-align:right">{{r.v}} <span class="mut">{{r.chev}}</span></span></button></sc-for></div></sc-if>
+<p class="lbl">Lo que viene</p>
+<sc-if value="{{sb.noUp}}" hint-placeholder-val="{{ false }}"><div class="tip" style="font-size:14px">Nada programado todavía.</div></sc-if>
+<sc-if value="{{sb.hasUp}}" hint-placeholder-val="{{ true }}"><div class="list"><sc-for list="{{sb.up}}" as="e" hint-placeholder-count="3"><button onClick="{{e.open}}" class="li {{e.gl}}"><span style="width:10px;height:10px;border-radius:5px;background:{{e.color}};flex:none"></span><span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:500">{{e.title}}</span><span class="hint">{{e.sub}}</span></span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;text-align:right"><span class="hint">{{e.right}}</span><span style="font-size:12px;font-weight:600;color:{{e.tagColor}}">{{e.tag}}</span></span></button></sc-for></div></sc-if>
+<sc-if value="{{sb.hasArch}}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:8px"><p class="lbl">Pausados</p><p class="tip">Siguen guardados con todos sus datos. Tócale "Volver a poner" y regresan al calendario.</p><div class="list" style="background:transparent;border-style:dashed"><sc-for list="{{sb.arch}}" as="x" hint-placeholder-count="1"><div class="li"><span style="width:10px;height:10px;border-radius:5px;border:2px solid {{x.color}};flex:none;box-sizing:border-box"></span><span style="flex:1;font-size:15px;color:var(--mut)">{{x.title}}<br><span class="hint">{{x.sub}}</span></span><button onClick="{{x.restore}}" class="btn2 sm">Volver a poner</button></div></sc-for></div></div></sc-if>
+<sc-if value="{{sb.hasNote}}" hint-placeholder-val="{{ false }}"><p class="tip" style="font-size:13px">{{sb.note}}</p></sc-if>
+</div>
+</sc-if>
+
+
+<sc-if value="{{isFrentes}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:14px">
+<div><p class="hint">Cada frente abre con lo que más importa de él</p><h1 style="margin:2px 0 0;font-size:27px;font-weight:700">Frentes</h1></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+<sc-for list="{{frentes}}" as="f" hint-placeholder-count="5"><button onClick="{{f.open}}" class="card" style="text-align:left;display:flex;flex-direction:column;gap:6px;min-height:104px"><span class="row" style="gap:8px"><span style="width:10px;height:10px;border-radius:5px;background:{{f.color}}"></span><span style="font-size:16px;font-weight:600">{{f.name}}</span></span><span class="hint">{{f.status}}</span></button></sc-for>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isMaria}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:16px">
+<button onClick="{{goFrentes}}" class="lnk">‹ Frentes</button>
+<h1 style="margin:-10px 0 0;font-size:27px;font-weight:700">María</h1>
+<div class="card" style="display:flex;gap:12px;align-items:flex-start;padding:16px"><span style="width:12px;height:12px;border-radius:6px;background:{{mariaColor}};flex:none;margin-top:5px"></span><div style="display:flex;flex-direction:column;gap:4px"><div style="font-size:16px;font-weight:700">{{mariaTitulo}}</div><p class="hint" style="font-size:13px">{{mariaDetalle}} · {{bajosTxt}}</p><p class="hint" style="font-size:13px">{{mariaNext}}</p></div></div>
+<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{mariaSecs}}" as="m" hint-placeholder-count="5"><button onClick="{{m.go}}" class="btn2 sm">{{m.name}} ›</button></sc-for></div>
+<button onClick="{{progAmbulancia}}" class="btn2" style="display:flex;justify-content:space-between;align-items:center;text-align:left"><span>Programar ambulancia<br><span class="hint">espera de 7 días con cuenta regresiva</span></span><span>›</span></button>
+<div style="display:flex;flex-direction:column;gap:8px">
+<div class="row" style="justify-content:space-between"><p class="lbl">Anaquel</p><span class="hint">lo que se acaba primero</span></div>
+<div class="list"><sc-for list="{{invTop}}" as="a" hint-placeholder-count="3"><div class="li" style="flex-direction:column;align-items:stretch;gap:6px"><span class="row" style="justify-content:space-between"><span style="font-size:15px;font-weight:500">{{a.name}}</span><span style="font-size:12.5px;color:{{a.color}}">{{a.left}}</span></span><span style="height:6px;border-radius:3px;background:var(--sf2)"><span style="display:block;width:{{a.pct}};height:6px;border-radius:3px;background:{{a.color}}"></span></span></div></sc-for>
+<button onClick="{{goAnaquel}}" class="li" style="justify-content:center;color:var(--ac);font-size:14px;min-height:48px;font-weight:600">Abrir el anaquel ({{invCount}} insumos) ›</button></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<p class="lbl">Papeleo</p>
+<div class="list"><sc-for list="{{tramites}}" as="t" hint-placeholder-count="4"><button onClick="{{t.open}}" class="li"><span style="width:10px;height:10px;border-radius:5px;background:{{t.color}};flex:none"></span><span style="flex:1;font-size:15px;font-weight:500">{{t.name}}<br><span class="hint" style="font-weight:400">{{t.next}}</span></span><span class="mut" style="font-size:20px">›</span></button></sc-for></div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isAnaquel}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:14px">
+<button onClick="{{anaqBack}}" class="lnk">‹ {{anaqBackLbl}}</button>
+<div style="margin-top:-10px"><p class="hint">María</p><h1 style="margin:2px 0 0;font-size:27px;font-weight:700">Anaquel</h1></div>
+<sc-if value="{{hasPrimero}}" hint-placeholder-val="{{ true }}"><div class="stat" style="display:flex;justify-content:space-between;align-items:center;border-left:4px solid {{primero.color}}"><span style="display:flex;flex-direction:column;gap:2px"><span class="hint">Se acaba primero</span><span style="font-size:18px;font-weight:700">{{primero.name}}</span><span class="hint">usa {{primero.usoTxt}}</span></span><span style="display:flex;flex-direction:column;align-items:center"><span style="font-size:30px;font-weight:700;color:{{primero.color}};line-height:1">{{primero.dias}}</span><span class="hint">{{primero.diasLbl}}</span></span></div></sc-if>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px"><sc-for list="{{invEstados}}" as="e" hint-placeholder-count="3"><button onClick="{{e.pick}}" aria-pressed="{{e.aria}}" style="border:2px solid {{e.bd}};background:{{e.bg}};border-radius:14px;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px"><span style="font-size:22px;font-weight:700;color:{{e.color}}">{{e.n}}</span><span style="font-size:12px">{{e.name}}</span></button></sc-for></div>
+<div class="fld">Tipo<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{invTipos}}" as="t" hint-placeholder-count="6"><button onClick="{{t.pick}}" class="chip {{t.on}}">{{t.name}}</button></sc-for></div></div>
+<div class="row" style="gap:8px"><button onClick="{{openInsumo}}" class="btn2" style="flex:1">+ Insumo</button><button onClick="{{openPedido}}" class="btn" style="flex:1">Pedido ({{pedidoCount}})</button></div>
+<p class="tip">Cuenta y ajusta con − y +. El número grande son los días que te alcanza. "Editar" para cambiar datos, clasificar o quitar.</p>
+<sc-if value="{{invEmpty}}" hint-placeholder-val="{{ false }}"><div class="tip" style="font-size:14px">No hay insumos con ese filtro.</div></sc-if>
+<sc-for list="{{invGroups}}" as="gr" hint-placeholder-count="2">
+<div style="display:flex;flex-direction:column;gap:8px">
+<p class="lbl" style="margin-top:4px">{{gr.name}} <span class="hint" style="font-weight:400">· {{gr.count}}</span></p>
+<sc-for list="{{gr.items}}" as="a" hint-placeholder-count="2">
+<div class="card {{a.gl}}" style="display:flex;flex-direction:column;gap:10px;border-left:4px solid {{a.color}}">
+<div class="row" style="justify-content:space-between;align-items:flex-start"><div style="display:flex;flex-direction:column;gap:3px"><div style="font-size:16px;font-weight:600">{{a.name}}</div><div class="hint">usa {{a.usoTxt}}</div><sc-if value="{{a.hasObs}}" hint-placeholder-val="{{ false }}"><div class="hint" style="font-style:italic">{{a.obs}}</div></sc-if></div><span style="display:flex;flex-direction:column;align-items:center;min-width:56px"><span style="font-size:24px;font-weight:700;color:{{a.color}};line-height:1">{{a.dias}}</span><span class="hint">{{a.diasLbl}}</span></span></div>
+<span style="height:6px;border-radius:3px;background:var(--sf2)"><span style="display:block;width:{{a.pct}};height:6px;border-radius:3px;background:{{a.color}}"></span></span>
+<div class="row" style="justify-content:space-between">
+<div class="stepper"><button onClick="{{a.menos}}" aria-label="{{a.ariaMenos}}">−</button><span style="min-width:72px;text-align:center;font-size:15px;font-weight:700">{{a.qtyTxt}}</span><button onClick="{{a.mas}}" aria-label="{{a.ariaMas}}">+</button></div>
+<button onClick="{{a.togglePedido}}" class="chip {{a.pedOn}}">{{a.pedLabel}}</button>
+</div>
+<button onClick="{{a.editar}}" class="lnk" style="align-self:flex-end;min-height:36px">Editar ›</button>
+</div>
+</sc-for>
+</div>
+</sc-for>
+<sc-if value="{{hasInvArch}}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:8px"><p class="lbl">Quitados del anaquel</p><div class="list" style="background:transparent;border-style:dashed"><sc-for list="{{invArch}}" as="x" hint-placeholder-count="1"><div class="li"><span style="flex:1;font-size:15px;color:var(--mut)">{{x.name}}<br><span class="hint">{{x.tipo}}</span></span><button onClick="{{x.restore}}" class="btn2 sm">Volver a poner</button></div></sc-for></div></div></sc-if>
+</div>
+</sc-if>
+</div>
+
+<sc-if value="{{showAdd}}" hint-placeholder-val="{{ false }}">
+<div class="sheet" onClick="{{closeAll}}"><div class="panel" onClick="{{stop}}">
+<div class="row" style="justify-content:space-between"><h2 style="margin:0;font-size:19px">Anotar</h2><button onClick="{{closeAll}}" aria-label="Cerrar" class="btn2" style="width:48px;padding:0">×</button></div>
+<label class="fld">Escribe como te salga; lo ordenas después<textarea rows="3" class="inp" placeholder="Ej. recoger resultados en la clínica" value="{{an.text}}" onChange="{{anText}}"></textarea></label>
+<div class="row" style="gap:8px">
+<label class="btn2" style="flex:1;display:flex;align-items:center;justify-content:center;gap:8px;position:relative"><input type="file" accept="image/*" capture="environment" class="file" onChange="{{addFiles}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.5"></circle></svg>Foto</label>
+<label class="btn2" style="flex:1;display:flex;align-items:center;justify-content:center;gap:8px;position:relative"><input type="file" multiple class="file" onChange="{{addFiles}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3H6v18h12V7z"></path><path d="M14 3v4h4"></path></svg>Archivo</label>
+</div>
+<sc-if value="{{hasFiles}}" hint-placeholder-val="{{ false }}"><div class="list"><sc-for list="{{files}}" as="f" hint-placeholder-count="1"><div class="li" style="min-height:44px;font-size:14px">Adjunto: {{f}}</div></sc-for></div></sc-if>
+<div class="fld">¿Qué es?<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{anTipos}}" as="t" hint-placeholder-count="4"><button onClick="{{t.pick}}" class="chip {{t.on}}">{{t.name}}</button></sc-for></div></div>
+<div class="fld">¿De qué frente? <span>(si no sabes, déjalo)</span><div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{anFrentes}}" as="t" hint-placeholder-count="5"><button onClick="{{t.pick}}" class="chip {{t.on}}">{{t.name}}</button></sc-for></div></div>
+<sc-if value="{{anEsSalida}}" hint-placeholder-val="{{ false }}"><div class="fld">¿Cómo llegas?<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{anTraslados}}" as="t" hint-placeholder-count="4"><button onClick="{{t.pick}}" class="chip {{t.on}}">{{t.name}}</button></sc-for></div></div></sc-if>
+<div class="row" style="gap:8px"><button onClick="{{anFecha}}" class="btn2" style="flex:1">Ponerle fecha</button><button onClick="{{anGuardar}}" class="btn" style="flex:1">Guardar</button></div>
+<p class="tip">Sin fecha, queda en "Anotado" en Inicio para ordenarlo después.</p>
+</div></div>
+</sc-if>
+
+<sc-if value="{{showDet}}" hint-placeholder-val="{{ false }}">
+<div class="sheet" onClick="{{closeAll}}"><div class="panel" onClick="{{stop}}">
+<div class="row" style="justify-content:space-between;align-items:flex-start"><div><p class="hint">{{det.kicker}}</p><h2 style="margin:2px 0 0;font-size:20px">{{det.title}}</h2></div><button onClick="{{closeAll}}" aria-label="Cerrar" class="btn2" style="width:48px;padding:0;flex:none">×</button></div>
+<div class="row" style="gap:6px;flex-wrap:wrap"><sc-for list="{{det.tags}}" as="t" hint-placeholder-count="2"><span class="tag">{{t}}</span></sc-for></div>
+<sc-if value="{{det.hasRule}}" hint-placeholder-val="{{ true }}"><div class="card" style="background:var(--bg);display:flex;flex-direction:column;gap:6px"><p style="margin:0;font-size:14px;line-height:1.45">{{det.rule}}</p><sc-if value="{{det.hasMoney}}" hint-placeholder-val="{{ false }}"><p style="margin:0;font-size:14px;line-height:1.45;font-weight:600">{{det.money}}</p></sc-if><sc-if value="{{det.hasNext}}" hint-placeholder-val="{{ true }}"><p class="hint">Próximas: {{det.next}}</p></sc-if></div></sc-if>
+<sc-if value="{{det.ejemplo}}" hint-placeholder-val="{{ false }}"><p class="hint" style="color:var(--warn)">Es un ejemplo para que veas cómo funciona: tócale Editar y pon tus datos reales.</p></sc-if>
+<sc-if value="{{det.canExtras}}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:8px"><p class="lbl">Fechas especiales: exámenes, entregas</p>
+<sc-if value="{{det.hasExtras}}" hint-placeholder-val="{{ false }}"><div class="list"><sc-for list="{{det.extras}}" as="x" hint-placeholder-count="1"><div class="li" style="min-height:48px"><span style="width:10px;height:10px;border-radius:5px;border:2px solid var(--ink);box-sizing:border-box;flex:none"></span><span style="flex:1;font-size:14px">{{x.t}}<br><span class="hint">{{x.sub}}</span></span><button onClick="{{x.quitar}}" class="btn2 sm">Quitar</button></div></sc-for></div></sc-if>
+<div class="row" style="gap:6px;align-items:flex-end"><label class="fld" style="flex:1.1">Fecha<input type="date" class="inp" value="{{ex.fecha}}" onChange="{{exFecha}}"></label><label class="fld" style="flex:1.3">Qué es<input class="inp" placeholder="Ej. examen parcial" value="{{ex.nota}}" onChange="{{exNota}}"></label></div>
+<button onClick="{{exAgregar}}" class="btn2 sm">+ Agregar fecha especial</button></div></sc-if>
+<div style="display:flex;flex-direction:column;gap:8px"><p class="lbl">{{det.resQ}}</p>
+<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{resOpts}}" as="r" hint-placeholder-count="3"><button onClick="{{r.pick}}" class="chip {{r.on}}">{{r.name}}</button></sc-for></div>
+<sc-if value="{{resNo}}" hint-placeholder-val="{{ false }}"><label class="fld">¿Por qué no se pudo?<input class="inp" placeholder="Ej. no estaban los resultados"></label></sc-if>
+<sc-if value="{{resVolver}}" hint-placeholder-val="{{ false }}"><label class="fld">¿Cuándo regresas? (se agrega al calendario)<input type="date" class="inp" value="{{resDate}}" onChange="{{setResDate}}"></label></sc-if>
+</div>
+<label class="fld">Notas (lo que te dijeron, tal cual)<textarea rows="3" class="inp"></textarea></label>
+<label class="btn2" style="display:flex;align-items:center;justify-content:center;gap:8px;position:relative"><input type="file" multiple class="file" onChange="{{addFiles}}">+ Adjuntar foto o archivo</label>
+<sc-if value="{{hasFiles}}" hint-placeholder-val="{{ false }}"><div class="list"><sc-for list="{{files}}" as="f" hint-placeholder-count="1"><div class="li" style="min-height:44px;font-size:14px">Adjunto: {{f}}</div></sc-for></div></sc-if>
+<div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{det.actions}}" as="a" hint-placeholder-count="2"><button onClick="{{a.go}}" class="btn2" style="flex:1 1 40%;font-size:14px">{{a.name}}</button></sc-for></div>
+<button onClick="{{guardarDet}}" class="btn">Guardar</button>
+<sc-if value="{{det.canDelete}}" hint-placeholder-val="{{ false }}"><button onClick="{{borrarDet}}" class="lnk" style="color:var(--red);text-align:center">Quitar del calendario (queda pausado, lo puedes volver a poner)</button></sc-if>
+</div></div>
+</sc-if>
+
+<sc-if value="{{showProg}}" hint-placeholder-val="{{ false }}">
+<div class="sheet" onClick="{{closeAll}}"><div class="panel" onClick="{{stop}}">
+<div class="row" style="justify-content:space-between"><h2 style="margin:0;font-size:19px">{{pfHead}}</h2><button onClick="{{closeAll}}" aria-label="Cerrar" class="btn2" style="width:48px;padding:0">×</button></div>
+<label class="fld">Qué es<input class="inp" placeholder="Ej. Clases de los jueves" value="{{pf.title}}" onChange="{{pfTitle}}"></label>
+<div class="fld">¿Cómo es?<div class="seg"><sc-for list="{{pfKinds}}" as="k" hint-placeholder-count="3"><button onClick="{{k.pick}}" class="{{k.on}}">{{k.name}}</button></sc-for></div></div>
+<div class="fld">De qué frente<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{pfFrentes}}" as="f" hint-placeholder-count="8"><button onClick="{{f.pick}}" class="chip {{f.on}}" style="min-height:44px;padding:6px 12px">{{f.name}}</button></sc-for></div></div>
+<div class="fld">Desde<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{pfDesde}}" as="f" hint-placeholder-count="3"><button onClick="{{f.pick}}" class="chip {{f.on}}">{{f.name}}</button></sc-for></div>
+<sc-if value="{{pfOtra}}" hint-placeholder-val="{{ false }}"><input type="date" class="inp" aria-label="Fecha de inicio" value="{{pf.start}}" onChange="{{pfStart}}"></sc-if></div>
+<sc-if value="{{pfRepite}}" hint-placeholder-val="{{ false }}">
+<div class="fld">Cada cuándo<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{pfCadas}}" as="f" hint-placeholder-count="5"><button onClick="{{f.pick}}" class="chip {{f.on}}">{{f.name}}</button></sc-for></div>
+<sc-if value="{{pfSemana}}" hint-placeholder-val="{{ false }}"><div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px"><sc-for list="{{pfDias}}" as="d" hint-placeholder-count="7"><button onClick="{{d.pick}}" aria-label="{{d.aria}}" class="chip noind {{d.on}}" style="padding:0">{{d.name}}</button></sc-for></div></sc-if>
+<sc-if value="{{pfMes}}" hint-placeholder-val="{{ false }}"><input class="inp" aria-label="Días del mes" placeholder="Día del mes, ej. 15 o 1, 16" value="{{pf.diasMes}}" onChange="{{pfDiasMes}}"></sc-if>
+</div>
+</sc-if>
+<sc-if value="{{pfNoUno}}" hint-placeholder-val="{{ false }}">
+<div class="fld">Cuánto dura<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{pfDurs}}" as="f" hint-placeholder-count="3"><button onClick="{{f.pick}}" class="chip {{f.on}}">{{f.name}}</button></sc-for></div>
+<sc-if value="{{pfTiempo}}" hint-placeholder-val="{{ true }}"><div class="row" style="gap:8px"><input class="inp" inputMode="numeric" aria-label="Cuánto" value="{{pf.durN}}" onChange="{{pfDurN}}" style="flex:1"><select class="inp" aria-label="Unidad" value="{{pf.durU}}" onChange="{{pfDurU}}" style="flex:1.4"><option>días</option><option>semanas</option><option>meses</option><option>años</option></select></div></sc-if>
+<sc-if value="{{pfHasta}}" hint-placeholder-val="{{ false }}"><input type="date" class="inp" aria-label="Hasta" value="{{pf.end}}" onChange="{{pfEnd}}"></sc-if>
+</div>
+</sc-if>
+<div class="row" style="gap:8px;align-items:flex-end">
+<label class="fld" style="flex:1">Hora (opcional)<input type="time" class="inp" value="{{pf.hora}}" onChange="{{pfHora}}"></label>
+<label class="fld" style="flex:1">Cuántas horas<input class="inp" inputMode="decimal" placeholder="ej. 4" value="{{pf.horas}}" onChange="{{pfHoras}}"></label>
+</div>
+<button onClick="{{pfToggleCuenta}}" class="btn2" role="switch" aria-checked="{{pfCuentaAria}}" style="display:flex;justify-content:space-between;align-items:center;text-align:left"><span>Cuenta regresiva en Inicio<br><span class="hint">"faltan 2 días", "quedan 5 días"</span></span><span style="font-weight:700;color:var(--ac)">{{pfCuentaTxt}}</span></button>
+<div class="fld">¿Mueve dinero?<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{pfDineros}}" as="f" hint-placeholder-count="3"><button onClick="{{f.pick}}" class="chip {{f.on}}">{{f.name}}</button></sc-for></div>
+<sc-if value="{{pfConDinero}}" hint-placeholder-val="{{ false }}"><input class="inp" inputMode="decimal" aria-label="Monto cada vez" placeholder="$ cada vez (ej. cada clase)" value="{{pf.monto}}" onChange="{{pfMonto}}"></sc-if>
+<sc-if value="{{pfEsGasto}}" hint-placeholder-val="{{ false }}"><label class="fld">Con qué se paga<select class="inp" value="{{pf.paga}}" onChange="{{pfPaga}}"><option value="">Por definir</option><option value="Tarjeta">Tarjeta de crédito</option><option>Débito</option><option>Efectivo</option><option>Dinero reunido</option><option>Dinero de María</option></select></label><sc-if value="{{pfMedioShow}}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{pfMedios}}" as="f" hint-placeholder-count="2"><button onClick="{{f.pick}}" class="chip {{f.on}}">{{f.name}}</button></sc-for></div></sc-if></sc-if>
+<sc-if value="{{pfEsIngreso}}" hint-placeholder-val="{{ false }}"><label class="fld">A dónde llega<select class="inp" value="{{pf.a}}" onChange="{{pfA}}"><option>Débito</option><option>Efectivo</option><option>Dinero reunido</option><option>Dinero de María</option></select></label></sc-if></div>
+<div class="card" style="background:var(--acs);border-color:transparent;display:flex;flex-direction:column;gap:6px">
+<p class="lbl">Así queda</p>
+<p style="margin:0;font-size:14px;line-height:1.45">{{pfResumen}}</p>
+<sc-if value="{{pfHasMoney}}" hint-placeholder-val="{{ false }}"><p style="margin:0;font-size:14px;line-height:1.45;font-weight:600">{{pfMoney}}</p></sc-if>
+<sc-if value="{{pfHasNext}}" hint-placeholder-val="{{ true }}"><p class="hint">Primeras fechas: {{pfNext}}</p></sc-if>
+</div>
+<button onClick="{{pfSimular}}" class="btn2">Ver en el calendario sin guardar</button>
+<button onClick="{{pfGuardar}}" class="btn">Guardar en el calendario</button>
+</div></div>
+</sc-if>
+
+<sc-if value="{{showMf}}" hint-placeholder-val="{{ false }}">
+<div class="sheet" onClick="{{closeAll}}"><div class="panel" onClick="{{stop}}">
+<div class="row" style="justify-content:space-between"><h2 style="margin:0;font-size:19px">{{mfTitle}}</h2><button onClick="{{closeAll}}" aria-label="Cerrar" class="btn2" style="width:48px;padding:0">×</button></div>
+<sc-if value="{{mfNoAjuste}}" hint-placeholder-val="{{ true }}"><div class="seg" role="tablist"><sc-for list="{{mfTipos}}" as="v" hint-placeholder-count="4"><button onClick="{{v.pick}}" class="{{v.on}}" style="font-size:13px;padding:0 4px">{{v.name}}</button></sc-for></div></sc-if>
+<p class="tip">{{mfHint}}</p>
+<div class="row" style="gap:8px;align-items:flex-end">
+<label class="fld" style="flex:1">{{mfMontoLbl}}<input class="inp" inputMode="decimal" placeholder="$ 0" value="{{mf.monto}}" onChange="{{mfSet.monto}}"></label>
+<label class="fld" style="flex:1">Fecha<input type="date" class="inp" value="{{mf.fecha}}" onChange="{{mfSet.fecha}}"></label>
+</div>
+
+<sc-if value="{{mfEsGasto}}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;flex-direction:column;gap:12px">
+<label class="fld">En qué<input class="inp" placeholder="Comida para mamá (Uber)" value="{{mf.concepto}}" onChange="{{mfSet.concepto}}"></label>
+<label class="fld">De dónde salió<select class="inp" value="{{mf.de}}" onChange="{{mfSet.de}}"><option>Débito</option><option value="Tarjeta">Tarjeta de crédito</option><option>Efectivo</option><option>Dinero reunido</option><option>Dinero de María</option></select></label>
+<sc-if value="{{mfMedioShow}}" hint-placeholder-val="{{ true }}"><div class="fld">¿Con cuál de las dos?<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{mfMedios}}" as="f" hint-placeholder-count="2"><button onClick="{{f.pick}}" class="chip {{f.on}}">{{f.name}}</button></sc-for></div></div></sc-if>
+<div class="fld">Para qué<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{mfFrentes}}" as="f" hint-placeholder-count="5"><button onClick="{{f.pick}}" class="chip {{f.on}}">{{f.name}}</button></sc-for></div></div>
+<label class="btn2" style="display:flex;align-items:center;justify-content:center;gap:8px;position:relative"><input type="file" accept="image/*,application/pdf" class="file" onChange="{{addFiles}}">+ Foto del ticket (opcional)</label>
+</div>
+</sc-if>
+
+<sc-if value="{{mfEsIngreso}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:12px">
+<div class="fld">De dónde viene<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{mfOrigenes}}" as="f" hint-placeholder-count="6"><button onClick="{{f.pick}}" class="chip {{f.on}}">{{f.name}}</button></sc-for></div></div>
+<label class="fld">Detalle (opcional)<input class="inp" placeholder="Ej. pago de clases de diciembre" value="{{mf.concepto}}" onChange="{{mfSet.concepto}}"></label>
+<label class="fld">A dónde llegó<select class="inp" value="{{mf.a}}" onChange="{{mfSet.a}}"><option>Débito</option><option>Efectivo</option><option>Dinero reunido</option><option>Dinero de María</option><option>Dinero guardado</option></select></label>
+</div>
+</sc-if>
+
+<sc-if value="{{mfEsMover}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:12px">
+<div class="row" style="gap:8px;align-items:flex-end"><label class="fld" style="flex:1">Sale de<select class="inp" value="{{mf.de}}" onChange="{{mfSet.de}}"><option>Dinero reunido</option><option>Débito</option><option>Efectivo</option><option>Dinero de María</option><option>Dinero guardado</option><option value="Tarjeta">Tarjeta de crédito (pedirle)</option></select></label><span style="padding-bottom:14px" class="mut">→</span><label class="fld" style="flex:1">Llega a<select class="inp" value="{{mf.a}}" onChange="{{mfSet.a}}"><option>Débito</option><option>Efectivo</option><option>Dinero reunido</option><option>Dinero de María</option><option>Dinero guardado</option></select></label></div>
+<sc-if value="{{mfEsPedir}}" hint-placeholder-val="{{ false }}">
+<div class="card" style="display:flex;flex-direction:column;gap:10px;border-color:var(--warn)">
+<p style="margin:0;font-size:14px;line-height:1.45"><b style="color:var(--warn)">Esto es una deuda nueva.</b> Lo que pides se suma a lo que debes en la tarjeta, más la comisión. Este tipo de dinero cobra intereses desde el primer día, aunque pagues a tiempo.</p>
+<div class="row" style="gap:8px;align-items:flex-end"><label class="fld" style="flex:1">Comisión ($)<input class="inp" inputMode="decimal" placeholder="ve tu estado de cuenta" value="{{mf.comision}}" onChange="{{mfSet.comision}}"></label><label class="fld" style="flex:1">Interés anual %<input class="inp" inputMode="decimal" placeholder="ej. 60" value="{{mf.tasa}}" onChange="{{mfSet.tasa}}"></label></div>
+</div>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{mfEsPago}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:12px">
+<div class="fld">A qué deuda<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{mfDeudas}}" as="f" hint-placeholder-count="2"><button onClick="{{f.pick}}" class="chip {{f.on}}">{{f.name}}</button></sc-for></div></div>
+<label class="fld">Con qué dinero<select class="inp" value="{{mf.de}}" onChange="{{mfSet.de}}"><option>Débito</option><option>Dinero reunido</option><option>Efectivo</option><option>Dinero de María</option><option>Dinero guardado</option></select></label>
+<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{mfAtajos}}" as="f" hint-placeholder-count="2"><button onClick="{{f.pick}}" class="btn2 sm" style="font-size:13px">{{f.name}}</button></sc-for></div>
+<sc-if value="{{mfEsMoto}}" hint-placeholder-val="{{ false }}"><button onClick="{{mfToggleQuinc}}" class="btn2" role="switch" aria-checked="{{mfQuincAria}}" style="display:flex;justify-content:space-between;align-items:center;text-align:left"><span>Usar este monto de ahora en adelante<br><span class="hint">por si el recibo cambió; hoy es {{mfQuincActual}}</span></span><span style="font-weight:700;color:var(--ac)">{{mfQuincTxt}}</span></button></sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{mfEsAjuste}}" hint-placeholder-val="{{ false }}"><p style="margin:0;font-size:14px">Cuenta: <b>{{mf.de}}</b></p></sc-if>
+
+<sc-if value="{{mfHasErr}}" hint-placeholder-val="{{ false }}"><p style="margin:0;font-size:14px;color:var(--red);font-weight:600">✕ {{mfErr}}</p></sc-if>
+<sc-if value="{{mfHasEf}}" hint-placeholder-val="{{ false }}"><div class="stat" style="display:flex;flex-direction:column;gap:3px;padding:10px 12px"><span class="hint" style="font-weight:600">Así queda</span><sc-for list="{{mfEf}}" as="x" hint-placeholder-count="2"><span style="font-size:14px">{{x.k}}: {{x.a}} → <b style="color:{{x.c}}">{{x.b}}</b></span></sc-for><sc-if value="{{mfHasNota}}" hint-placeholder-val="{{ false }}"><span style="font-size:13px;font-weight:600">{{mfNota}}</span></sc-if></div></sc-if>
+<button onClick="{{mfGuardar}}" class="btn" style="opacity:{{mfBtnOp}}">{{mfBtn}}</button>
+</div></div>
+</sc-if>
+
+<sc-if value="{{showRep}}" hint-placeholder-val="{{ false }}">
+<div class="sheet" onClick="{{closeAll}}"><div class="panel" onClick="{{stop}}">
+<div class="row" style="justify-content:space-between;align-items:flex-start"><div><p class="hint">{{rep.kicker}}</p><h2 style="margin:2px 0 0;font-size:20px">{{rep.title}}</h2></div><button onClick="{{closeAll}}" aria-label="Cerrar" class="btn2" style="width:48px;padding:0;flex:none">×</button></div>
+<sc-if value="{{rep.hasBig}}" hint-placeholder-val="{{ true }}"><div class="stat" style="display:flex;flex-direction:column;gap:4px"><div style="font-size:28px;font-weight:700;color:{{rep.bigC}}">{{rep.big}}</div><p class="hint" style="font-size:13px">{{rep.sub}}</p></div></sc-if>
+<sc-for list="{{rep.secs}}" as="sec" hint-placeholder-count="2">
+<div style="display:flex;flex-direction:column;gap:6px">
+<div class="row" style="justify-content:space-between"><p class="lbl">{{sec.name}}</p><span style="font-size:14px;font-weight:700;color:{{sec.c}}">{{sec.total}}</span></div>
+<div class="list"><sc-for list="{{sec.rows}}" as="r" hint-placeholder-count="3"><button onClick="{{r.go}}" class="li" style="min-height:48px"><span style="width:8px;height:8px;border-radius:4px;background:{{r.dot}};flex:none"></span><span style="flex:1;font-size:14px">{{r.k}}<br><span class="hint">{{r.sub}}</span></span><span style="font-size:14px;font-weight:700;color:{{r.c}};text-align:right">{{r.v}}</span><span class="mut" style="width:10px">{{r.chev}}</span></button></sc-for></div>
+</div>
+</sc-for>
+<sc-for list="{{rep.notes}}" as="n" hint-placeholder-count="1"><p class="tip" style="font-size:13px">{{n}}</p></sc-for>
+<sc-if value="{{rep.hasActions}}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{rep.actions}}" as="a" hint-placeholder-count="2"><button onClick="{{a.go}}" class="{{a.cls}}" style="flex:1 1 40%">{{a.name}}</button></sc-for></div></sc-if>
+<button onClick="{{closeAll}}" class="btn2">Cerrar</button>
+</div></div>
+</sc-if>
+
+<sc-if value="{{showInsumo}}" hint-placeholder-val="{{ false }}">
+<div class="sheet" onClick="{{closeAll}}"><div class="panel" onClick="{{stop}}">
+<div class="row" style="justify-content:space-between"><h2 style="margin:0;font-size:19px">{{niHead}}</h2><button onClick="{{closeAll}}" aria-label="Cerrar" class="btn2" style="width:48px;padding:0">×</button></div>
+<label class="fld">Nombre<input class="inp" placeholder="Ej. toallitas húmedas" value="{{ni.name}}" onChange="{{niName}}"></label>
+<div class="fld">Tipo<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{niTipos}}" as="t" hint-placeholder-count="5"><button onClick="{{t.pick}}" class="chip {{t.on}}">{{t.name}}</button></sc-for></div></div>
+<div class="row" style="gap:8px;align-items:flex-end">
+<label class="fld" style="flex:1">Cuántos hay<input class="inp" inputMode="decimal" placeholder="0" value="{{ni.qty}}" onChange="{{niQty}}"></label>
+<label class="fld" style="flex:1">Se usan al día<input class="inp" inputMode="decimal" placeholder="0" value="{{ni.uso}}" onChange="{{niUso}}"></label>
+</div>
+<label class="fld">Unidad<select class="inp" value="{{ni.unidad}}" onChange="{{niUnidad}}"><option>piezas</option><option>sobres</option><option>ml</option><option>ampolletas</option><option>tubos</option><option>cajas</option></select></label>
+<label class="fld">Observaciones<input class="inp" placeholder="Marca, talla, dónde sale más barato" value="{{ni.obs}}" onChange="{{niObs}}"></label>
+<p class="tip">Con cuántos hay y cuántos se usan, la app calcula para cuántos días alcanza.</p>
+<button onClick="{{guardarInsumo}}" class="btn">{{niBtn}}</button>
+<sc-if value="{{niEditing}}" hint-placeholder-val="{{ false }}"><button onClick="{{quitarInsumo}}" class="lnk" style="color:var(--red);text-align:center">Quitar del anaquel (se puede volver a poner)</button></sc-if>
+</div></div>
+</sc-if>
+
+<sc-if value="{{showPedido}}" hint-placeholder-val="{{ false }}">
+<div class="sheet" onClick="{{closeAll}}"><div class="panel" onClick="{{stop}}">
+<div class="row" style="justify-content:space-between"><h2 style="margin:0;font-size:19px">Pedido del anaquel</h2><button onClick="{{closeAll}}" aria-label="Cerrar" class="btn2" style="width:48px;padding:0">×</button></div>
+<sc-if value="{{pedidoVacio}}" hint-placeholder-val="{{ false }}"><p class="hint" style="font-size:14px">El pedido está vacío. En el anaquel, toca "Al pedido" en lo que haga falta.</p></sc-if>
+<sc-if value="{{hasPedido}}" hint-placeholder-val="{{ true }}">
+<p class="tip">Marca lo que ya compraste y cuántos trae. Al guardar, se suma al inventario y se registra el gasto.</p>
+<div class="list"><sc-for list="{{pedido}}" as="p" hint-placeholder-count="2"><div class="li"><input type="checkbox" checked="{{p.sel}}" onChange="{{p.toggle}}" aria-label="{{p.aria}}" style="width:24px;height:24px;flex:none"><span style="flex:1;font-size:15px">{{p.name}}<br><span class="hint">quedan {{p.qtyTxt}}</span></span><input class="inp" inputMode="decimal" aria-label="Cantidad comprada" placeholder="cant." value="{{p.compra}}" onChange="{{p.setCompra}}" style="width:84px"></div></sc-for></div>
+<div class="row" style="gap:8px;align-items:flex-end">
+<label class="fld" style="flex:1">Total pagado<input class="inp" inputMode="decimal" placeholder="$ 0" value="{{pc.monto}}" onChange="{{pcMonto}}"></label>
+<label class="fld" style="flex:1.2">De dónde salió<select class="inp" value="{{pc.de}}" onChange="{{pcDe}}"><option>Débito</option><option>Efectivo</option><option>Dinero reunido</option><option>Tarjeta</option><option>Dinero de María</option></select></label>
+</div>
+<button onClick="{{registrarCompra}}" class="btn">Registrar compra</button>
+<div class="row" style="gap:8px"><button onClick="{{toggleExport}}" class="btn2" style="flex:1">{{exportLabel}}</button><button onClick="{{copiarPedido}}" class="btn2" style="flex:1">{{copiarLabel}}</button></div>
+<sc-if value="{{showExport}}" hint-placeholder-val="{{ false }}"><div class="card" style="background:var(--bg);font-size:14px;white-space:pre-line;line-height:1.5">{{exportTxt}}</div><p class="hint">En la app real, este texto se manda por WhatsApp.</p></sc-if>
+</sc-if>
+</div></div>
+</sc-if>
+
+<sc-if value="{{showBuscar}}" hint-placeholder-val="{{ false }}">
+<div class="sheet" onClick="{{closeAll}}"><div class="panel" onClick="{{stop}}" style="min-height:70%">
+<div class="row" style="justify-content:space-between"><h2 style="margin:0;font-size:19px">Buscar</h2><button onClick="{{closeAll}}" aria-label="Cerrar" class="btn2" style="width:48px;padding:0">×</button></div>
+<input class="inp" placeholder="Ej. moto, pañales, renta" aria-label="Buscar" value="{{q}}" onInput="{{setQ}}" onChange="{{setQ}}">
+<sc-if value="{{qEmpty}}" hint-placeholder-val="{{ false }}"><p class="tip">Busca en calendario, anaquel, papeleo y movimientos.</p></sc-if>
+<sc-if value="{{qNone}}" hint-placeholder-val="{{ false }}"><p class="hint" style="font-size:14px">No encontré nada con eso.</p></sc-if>
+<sc-if value="{{qHas}}" hint-placeholder-val="{{ true }}"><div class="list"><sc-for list="{{qRes}}" as="o" hint-placeholder-count="3"><button onClick="{{o.go}}" class="li"><span style="flex:1;font-size:15px">{{o.name}}<br><span class="hint">{{o.sub}}</span></span><span class="mut">›</span></button></sc-for></div></sc-if>
+</div></div>
+</sc-if>
+
+<sc-if value="{{showSheetList}}" hint-placeholder-val="{{ false }}">
+<div class="sheet" onClick="{{closeAll}}"><div class="panel" onClick="{{stop}}">
+<div class="row" style="justify-content:space-between"><h2 style="margin:0;font-size:19px">{{sheetTitle}}</h2><button onClick="{{closeAll}}" aria-label="Cerrar" class="btn2" style="width:48px;padding:0">×</button></div>
+<p class="tip">{{sheetHint}}</p>
+<sc-if value="{{sheetHasItems}}" hint-placeholder-val="{{ true }}"><div class="list"><sc-for list="{{sheetItems}}" as="o" hint-placeholder-count="4"><button onClick="{{o.pick}}" class="li"><span style="width:10px;height:10px;border-radius:5px;background:{{o.color}};flex:none"></span><span style="flex:1;font-size:15px;font-weight:500">{{o.name}}<br><span class="hint" style="font-weight:400">{{o.sub}}</span></span><span style="font-size:16px;color:var(--ac);font-weight:700">{{o.mark}}</span></button></sc-for></div></sc-if>
+<button onClick="{{closeAll}}" class="btn">Listo</button>
+</div></div>
+</sc-if>
+
+<sc-if value="{{hasCele}}" hint-placeholder-val="{{ false }}">
+<div class="cele" onClick="{{closeCele}}" role="alert">
+<div class="celeBox" style="--ct:{{cele.color}}">
+<sc-for list="{{confeti}}" as="c" hint-placeholder-count="16"><span class="confeti" style="background:{{c.color}};--dx:{{c.dx}};--dy:{{c.dy}};--rot:{{c.rot}};animation-delay:{{c.delay}}"></span></sc-for>
+<div class="checkc"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></div>
+<h2 style="margin:6px 0 0;font-size:24px;font-weight:700">{{cele.title}}</h2>
+<p style="margin:0;font-size:15px;line-height:1.45">{{cele.line}}</p>
+<sc-if value="{{cele.hasBar}}" hint-placeholder-val="{{ false }}"><div class="cbar" style="margin-top:6px"><span style="--from:{{cele.from}};--to:{{cele.to}}"></span></div><p class="hint" style="font-weight:600">{{cele.barLbl}}</p></sc-if>
+<p class="hint" style="margin-top:6px">Toca para seguir · puedes deshacerlo abajo</p>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{showBienvenida}}" hint-placeholder-val="{{ false }}">
+<div class="sheet"><div class="panel">
+<div><p class="hint">Bienvenido</p><h2 style="margin:2px 0 0;font-size:22px">Tu centro de control</h2></div>
+<p style="margin:0;font-size:15px;line-height:1.5">Todo lo que anotes se guarda solo en este teléfono. Antes de cada cambio se guarda un respaldo, y cualquier cambio se puede deshacer.</p>
+<p class="tip">Si tienes tu archivo de datos (por ejemplo, el de tus datos iniciales), cárgalo aquí. Si no, empieza en blanco y lo cargas después desde Personalizar.</p>
+<button onClick="{{bvImportar}}" class="btn">Cargar mi archivo de datos</button>
+<button onClick="{{bvBlanco}}" class="btn2">Empezar en blanco</button>
+</div></div>
+</sc-if>
+
+<sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}">
+<div role="status" style="position:absolute;left:12px;right:12px;bottom:88px;z-index:6;background:#16181D;color:#F2F2F4;border-radius:14px;padding:8px 8px 8px 14px;display:flex;align-items:center;gap:8px;box-shadow:0 6px 20px rgba(0,0,0,.25)">
+<span style="flex:1;font-size:14px;line-height:1.35">{{toastMsg}}</span>
+<button onClick="{{undo}}" style="border:0;background:none;color:#A4BCFD;font-weight:700;font-size:14px;min-height:44px;padding:0 10px">Deshacer</button>
+<button onClick="{{closeToast}}" aria-label="Cerrar aviso" style="border:0;background:none;color:#A3A7B4;font-size:18px;min-height:44px;min-width:40px">×</button>
+</div>
+</sc-if>
+
+<nav style="display:flex;align-items:center;background:var(--sf);border-top:1px solid var(--line);padding:4px 6px calc(12px + env(safe-area-inset-bottom))">
+<button class="nav {{nInicio}}" onClick="{{goInicio}}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"></path></svg>Inicio</button>
+<button class="nav {{nCal}}" onClick="{{goCal}}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>Calendario</button>
+<button onClick="{{openAdd}}" aria-label="Anotar" style="width:58px;height:58px;border-radius:29px;border:0;background:var(--ac);color:#fff;font-size:30px;margin:0 6px;flex:none;line-height:1">+</button>
+<button class="nav {{nDinero}}" onClick="{{goDinero}}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="20" height="13" rx="2"></rect><circle cx="12" cy="12.5" r="2.5"></circle></svg>Dinero</button>
+<button class="nav {{nFrentes}}" onClick="{{goFrentes}}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>Frentes</button>
+</nav>
+</div>
+</template>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

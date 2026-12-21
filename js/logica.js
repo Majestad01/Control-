@@ -1,0 +1,1013 @@
+import { DCLogic } from './dclogic.js';
+const _now = new Date();
+const TODAY = new Date(_now.getFullYear(), _now.getMonth(), _now.getDate());
+const ISO = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const P0 = (iso) => { const p = String(iso || '').split('-').map(Number); return p.length === 3 && p[0] ? new Date(p[0], p[1] - 1, p[2]) : new Date(TODAY); };
+const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const TISO = ISO(TODAY);
+const FRENTES = ['María', 'Dinero', 'Paty', 'Moto', 'Ingresos', 'Casa', 'EXACER', 'Personal'];
+const COLORS = { 'María': '#C11574', 'Dinero': '#1570EF', 'Paty': '#6938EF', 'Moto': '#0E9384', 'Ingresos': '#079455', 'Casa': '#B54708', 'EXACER': '#4E5BA6', 'Personal': '#667085' };
+const PF0 = () => ({ id: null, title: '', frente: 'María', kind: 'uno', startMode: 'hoy', start: TISO, cada: 'semana', dias: [TODAY.getDay()], diasMes: String(TODAY.getDate()), durMode: 'tiempo', durN: '4', durU: 'meses', end: '', hora: '', horas: '', cuenta: false, dinero: 'ninguno', monto: '', paga: '', medio: '', a: 'Débito' });
+
+
+// Lo que la app guarda en el teléfono (lo demás es de la pantalla y no se guarda).
+export const GUARDAR = ['items', 'nextEv', 'cuentas', 'tdc', 'tdcMsi', 'moto', 'recibo', 'recibos', 'reciboMonto', 'inicial', 'guardado', 'gastos', 'inv', 'nextId', 'estrategias', 'estrActiva', 'bandeja', 'done', 'filt', 'cards', 'temaLocal', 'acentoLocal', 'grande', 'log', 'cfg'];
+// Configuración: textos y números de cada persona. Vienen en el archivo de datos, no en el código.
+export const CFG0 = () => ({
+  limite: 0, corteTxt: 'por anotar', pagoTxt: 'por anotar', anualidad: 'por anotar', anualidadSub: '', tardio: 'por anotar', tardioSub: '',
+  motoTotal: 0, motoPrevios: 0, motoFin: 'por anotar', motoTasa: 'por anotar', motoDias: '', motoPendiente: '', motoNota: '', seguroTxt: '', cancelarTxt: '',
+  ids: {}, paty: { q: 'Lo que viene para tu hija', bigSub: '', manut: 'por anotar', dias: 'por anotar' },
+  casa: { bigSub: '', rows: [] }, personal: { big: 'Lo tuyo', status: 'por armar' },
+  maria: { status: 'sin datos', titulo: 'Sin datos todavía', detalle: 'Carga tus datos para ver cómo va' }, reunidoSub: 'lo que juntas aparte',
+  masAdelante: [], tramites: [], info: {}
+});
+export const ESTADO_VACIO = () => ({
+  items: [], nextEv: 1, cuentas: { 'Débito': 0, 'Efectivo': 0, 'Dinero reunido': 0, 'Dinero de María': 0, 'Dinero guardado': 0 }, tdc: 0, tdcMsi: 0, moto: 0, recibo: 0, reciboMonto: 0, recibos: [],
+  inicial: { fecha: TISO, cuentas: { 'Débito': 0, 'Efectivo': 0, 'Dinero reunido': 0, 'Dinero de María': 0, 'Dinero guardado': 0 } }, guardado: { donde: '', origen: '' },
+  gastos: [], inv: [], nextId: 1, estrategias: [], estrActiva: null, bandeja: [], done: {},
+  filt: {}, cards: { urgente: true, semana: true, cuenta: true, maria: true, dinero: true }, temaLocal: null, acentoLocal: null, grande: false, log: []
+});
+const UI0 = () => ({
+  tab: 'inicio', sheet: null, showLater: false, showExport: false, copied: false,
+  view: 'Mes', calY: TODAY.getFullYear(), calM: TODAY.getMonth(), sel: TISO, wkSel: null, tlRange: '4 meses',
+  files: [], det: null, res: null, resDate: '', sub: null, info: null, q: '', toast: null,
+  pf: PF0(), mf: null, rep: null, borrador: null, cdTab: 'Esta semana', ex: { fecha: '', nota: '' },
+  sm: { steps: [], nombre: '', editId: null }, movFilt: 'Todo', invTipo: 'Todos', invEst: null,
+  an: { text: '', tipo: 'Salida o cita', frente: null, traslado: null },
+  ni: { name: '', tipo: 'Higiene', qty: '', uso: '', unidad: 'piezas' }, pedSel: {}, pedQty: {}, pc: { monto: '', de: 'Débito' }, resp: [], cuentaSel: null
+});
+
+export class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { ...ESTADO_VACIO(), ...UI0(), ...(p.datos || {}) };
+    this.state.cfg = { ...CFG0(), ...((p.datos && p.datos.cfg) || {}) };
+    this.state.bienvenida = !!p.primeraVez;
+  }
+  renderVals() {
+    const s = this.state, set = (o) => this.setState(o);
+    const num = (v) => { const n = parseFloat(String(v).replace(/[$,\s]/g, '')); return isFinite(n) ? n : 0; };
+    const fmt = (n) => (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fmt0 = (n) => (n < 0 ? '-$' : '$') + Math.round(Math.abs(n)).toLocaleString('es-MX');
+    const tema = s.temaLocal || this.props.tema || 'Claro', acento = s.acentoLocal || this.props.acento || 'Índigo', dark = tema === 'Oscuro';
+    const acMap = { 'Índigo': 'ac-indigo', 'Verde': 'ac-verde', 'Coral': 'ac-coral', 'Grafito': 'ac-grafito' };
+    const t = s.tab, nav = (k) => ({ tab: k, sheet: null });
+    const hay = ['Débito', 'Efectivo', 'Dinero reunido', 'Dinero de María'].reduce((a, k) => a + (s.cuentas[k] || 0), 0);
+    const ACT = s.items.filter((it) => it.activo !== false);
+    const C = { ...CFG0(), ...(s.cfg || {}) }, IDS = C.ids || {};
+    const RED = 'var(--red)', WARN = 'var(--warn)', OK = 'var(--ok)';
+    const hhmm = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+
+    // ---- deshacer ----
+    const FLK = { cuentas: ['hay'], tdc: ['tdc', 'deuda'], moto: ['moto', 'deuda'], recibo: ['moto'], gastos: ['mov'], inv: ['inv'], items: ['cal'], estrategia: ['estr'], estrategias: ['estr'], recibos: ['moto'], tdcMsi: ['tdc'], reciboMonto: ['moto'], guardado: ['hay'], bandeja: ['band'], done: ['done', 'cal'] };
+    const act = (patch, msg, cele, itemId) => {
+      if (this.props.respaldar) this.props.respaldar(msg);
+      const prev = {}; Object.keys(patch).forEach((k) => { if (k !== 'sheet' && k !== 'tab') prev[k] = s[k]; });
+      const id = Date.now(), keys = [];
+      Object.keys(patch).forEach((k) => (FLK[k] || []).forEach((x) => keys.push(x)));
+      const o = { ...patch, toast: { id, msg, prev }, log: [{ msg, t: hhmm(), f: TISO }, ...s.log].slice(0, 40), fl: { id, keys, itemId: itemId ?? null } };
+      if (cele) { o.cele = { id, ...cele }; try { navigator.vibrate && navigator.vibrate([25, 40, 70]); } catch (e) { } setTimeout(() => { if (this.state.cele && this.state.cele.id === id) this.setState({ cele: null }); }, 3200); }
+      set(o);
+      setTimeout(() => { if (this.state.fl && this.state.fl.id === id) this.setState({ fl: null }); }, cele ? 4200 : 2200);
+      setTimeout(() => { if (this.state.toast && this.state.toast.id === id) this.setState({ toast: null }); }, 8000);
+    };
+    const gl = {}; ['hay', 'tdc', 'moto', 'deuda', 'mov', 'inv', 'cal', 'estr', 'band', 'done'].forEach((k) => { gl[k] = s.fl && s.fl.keys.includes(k) && !s.cele ? 'glow' : ''; });
+    const undo = () => { const tt = s.toast; if (!tt) return; if (this.props.respaldar) this.props.respaldar('Antes de deshacer: ' + tt.msg); set({ ...tt.prev, toast: null, cele: null, fl: null, log: [{ msg: 'Deshecho: ' + tt.msg, t: hhmm(), f: TISO }, ...s.log].slice(0, 40) }); };
+
+    // ---- fechas ----
+    const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+    const MESL = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    const DN = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'], DNS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+    const dd = (a, b) => Math.round((b - a) / 86400000);
+    const fD = (d) => d.getDate() + ' ' + MES[d.getMonth()] + (d.getFullYear() !== TODAY.getFullYear() ? ' ' + d.getFullYear() : '');
+    const whenTxt = (d) => { const n = dd(TODAY, d); return n === 0 ? 'hoy' : n === 1 ? 'mañana' : n === -1 ? 'ayer' : DNS[d.getDay()] + ' ' + fD(d); };
+    const addU = (d, n, u) => u === 'días' ? addD(d, n) : u === 'semanas' ? addD(d, 7 * n) : u === 'meses' ? new Date(d.getFullYear(), d.getMonth() + n, d.getDate()) : new Date(d.getFullYear() + n, d.getMonth(), d.getDate());
+    const diasDe = (v) => String(v || '').split(/[^0-9]+/).map(Number).filter((x) => x >= 1 && x <= 31);
+    const endOf = (it) => { const st = P0(it.start); if (it.kind === 'uno') return st; if (it.durMode === 'sinfin') return null; if (it.durMode === 'hasta') return it.end ? P0(it.end) : st; return addD(addU(st, Math.max(1, num(it.durN)), it.durU || 'días'), -1); };
+    const matches = (it, d, st) => {
+      if (it.cada === 'dia') return true;
+      if (it.cada === 'semana') return (it.dias || []).includes(d.getDay());
+      const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      if (it.cada === 'quincena') return d.getDate() === 15 || d.getDate() === last;
+      if (it.cada === 'mes') return diasDe(it.diasMes).some((x) => x === d.getDate() || (x > last && d.getDate() === last));
+      if (it.cada === 'anio') return d.getMonth() === st.getMonth() && d.getDate() === st.getDate();
+      return false;
+    };
+    const occ = (it, from, to) => {
+      if (it.kind === 'periodo') return [];
+      const st = P0(it.start);
+      if (it.kind === 'uno') return st >= from && st <= to ? [st] : [];
+      const en = endOf(it), a = st > from ? st : from, b = en && en < to ? en : to, out = [];
+      for (let d = a; d <= b; d = addD(d, 1)) if (matches(it, d, st)) out.push(d);
+      return out;
+    };
+    const covers = (it, d) => { if (it.kind !== 'periodo') return false; const st = P0(it.start), en = endOf(it); return d >= st && d <= en; };
+    const nextOcc = (it) => occ(it, TODAY, addD(TODAY, 400))[0] || null;
+    const cdOf = (it) => {
+      if (it.kind === 'periodo') { const st = P0(it.start), en = endOf(it); if (TODAY < st) { const n = dd(TODAY, st); return n === 1 ? 'empieza mañana' : 'empieza en ' + n + ' días'; } if (TODAY <= en) { const n = dd(TODAY, en); return n === 0 ? 'último día' : 'quedan ' + n + (n === 1 ? ' día' : ' días'); } return 'ya terminó'; }
+      const d = nextOcc(it); if (!d) return 'sin fechas próximas'; const n = dd(TODAY, d); return n === 0 ? 'es hoy' : n === 1 ? 'mañana' : 'faltan ' + n + ' días';
+    };
+    const ruleTxt = (it) => {
+      const st = P0(it.start), en = endOf(it);
+      const hora = it.hora ? ' · ' + it.hora + (num(it.horas) ? ' (' + num(it.horas) + ' h)' : '') : (num(it.horas) ? ' · ' + num(it.horas) + ' h' : '');
+      if (it.kind === 'uno') return DN[st.getDay()] + ' ' + fD(st) + hora;
+      if (it.kind === 'periodo') return 'Del ' + fD(st) + ' al ' + fD(en) + ' · ' + (dd(st, en) + 1) + ' días';
+      let r = '';
+      if (it.cada === 'dia') r = 'Cada día';
+      else if (it.cada === 'semana') { const ds = (it.dias || []).slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((x) => DN[x]); r = ds.length ? 'Cada ' + (ds.length > 1 ? ds.slice(0, -1).join(', ') + ' y ' + ds[ds.length - 1] : ds[0]) : 'Elige los días de la semana'; }
+      else if (it.cada === 'quincena') r = 'Cada quincena (días 15 y último)';
+      else if (it.cada === 'mes') { const ds = diasDe(it.diasMes).map((x) => x >= 28 ? (x === 31 ? 'último' : String(x)) : String(x)); r = 'Cada mes, día' + (ds.length > 1 ? 's ' + ds.join(' y ') : ' ' + (ds[0] || '?')); }
+      else if (it.cada === 'anio') r = 'Cada año, ' + fD(st).replace(/ \d{4}$/, '');
+      if (!en) return r + hora + ' · desde ' + fD(st) + ', sin fin';
+      const c = occ(it, st, en).length;
+      return r + hora + ' · del ' + fD(st) + ' al ' + fD(en) + ' · ' + c + (c === 1 ? ' vez' : ' veces');
+    };
+    const moneyTxt = (it) => {
+      const m = num(it.monto); if (!it.dinero || it.dinero === 'ninguno' || m <= 0) return '';
+      const st = P0(it.start), en = endOf(it), pre = it.dinero === 'ingreso' ? 'Te pagan ' : 'Pagas ';
+      if (it.kind === 'uno') return pre + fmt0(m);
+      if (!en) { const c = occ(it, TODAY, addD(TODAY, 364)).length; return pre + fmt(m) + ' cada vez · ' + fmt0(c * m) + ' al año · ' + fmt0(c * m / 12) + ' al mes'; }
+      const c = occ(it, st, en).length, meses = Math.max(1, dd(st, en) / 30.4), h = num(it.horas);
+      return pre + fmt(m) + ' cada vez · ' + fmt0(c * m) + ' en total · ' + fmt0(c * m / meses) + ' al mes aprox.' + (h ? ' · ' + (c * h) + ' h en total' : '');
+    };
+    const colorOf = (it) => it.bor ? '#F63D68' : (COLORS[it.frente] || '#667085');
+    const vis = (it) => it.bor || s.filt[it.frente] !== false;
+    const doneKey = (it, d) => it.id + '|' + ISO(d);
+
+    // ---- abrir fichas ----
+    const openDet = (it, d) => () => set({ sheet: 'det', det: { id: it.id, iso: ISO(d || nextOcc(it) || P0(it.start)) }, res: null, resDate: '', files: [] });
+    const openTram = (i) => () => set({ sheet: 'det', det: { tram: i }, res: null, resDate: '', files: [] });
+    const openProg = (preset) => set({ sheet: 'prog', pf: { ...PF0(), ...(preset || {}) } });
+
+    const rowOf = (it, d, extra) => {
+      const k = doneKey(it, d), isDone = !!s.done[k], hasM = it.dinero && it.dinero !== 'ninguno' && num(it.monto) > 0;
+      let sub = (it.ap || it.frente) + (it.hora ? ' · ' + it.hora : '') + (hasM ? ' · ' + (it.dinero === 'ingreso' ? '+' : '') + fmt0(num(it.monto)) : (it.nota ? ' · ' + it.nota : ''));
+      if (it.kind === 'periodo') { const st = P0(it.start), en = endOf(it); sub = it.frente + ' · día ' + (dd(st, d) + 1) + ' de ' + (dd(st, en) + 1); }
+      return { color: colorOf(it), title: it.title, sub, right: extra || whenTxt(d), tag: isDone ? 'hecho' : (it.imp ? 'importante' : (it.cuenta ? cdOf(it) : '')), tagColor: isDone ? OK : (it.imp ? WARN : 'var(--mut)'), op: isDone ? 0.55 : 1, deco: isDone ? 'line-through' : 'none', open: openDet(it, d), d, gl: s.fl && s.fl.itemId === it.id && !s.cele ? 'glow' : '' };
+    };
+
+    // ---- próximos 7 días ----
+    const wkEnd = addD(TODAY, 6);
+    const wkAll = [];
+    ACT.forEach((it) => {
+      if (it.urg) return;
+      occ(it, TODAY, wkEnd).forEach((d) => wkAll.push(rowOf(it, d)));
+      if (it.kind === 'periodo') { const st = P0(it.start), en = endOf(it); if (st <= wkEnd && en >= TODAY && dd(st, en) <= 31) { const d = st > TODAY ? st : TODAY; wkAll.push({ ...rowOf(it, d), right: whenTxt(d), tag: cdOf(it), tagColor: 'var(--mut)' }); } }
+    });
+    wkAll.sort((a, b) => a.d - b.d);
+    const wk = [];
+    for (let i = 0; i < 7; i++) {
+      const d = addD(TODAY, i), iso = ISO(d), on = s.wkSel === iso;
+      const dots = wkAll.filter((r) => ISO(r.d) === iso).map((r) => r.color).slice(0, 3);
+      wk.push({ dn: i === 0 ? 'hoy' : DNS[d.getDay()], n: d.getDate(), dots, bg: on ? 'var(--ac)' : (i === 0 ? 'var(--acs)' : 'var(--sf)'), fg: on ? '#fff' : 'inherit', bd: on ? 'var(--ac)' : 'var(--line)', aria: DN[d.getDay()] + ' ' + d.getDate() + ', ' + dots.length + ' cosas', pick: () => set({ wkSel: on ? null : iso }) });
+    }
+    const wkList = s.wkSel ? wkAll.filter((r) => ISO(r.d) === s.wkSel) : wkAll;
+    const wkHint = s.wkSel ? (wkList.length ? 'Solo el ' + whenTxt(P0(s.wkSel)) + '. Toca otra vez el día para ver toda la semana.' : 'Nada el ' + whenTxt(P0(s.wkSel)) + '. Toca otra vez el día para ver toda la semana.') : 'Toca un día para ver solo ese día. Toca un renglón para abrir su ficha.';
+
+    const cuentaReg = ACT.filter((it) => it.cuenta && cdOf(it) !== 'ya terminó' && cdOf(it) !== 'sin fechas próximas').map((it) => { const n = it.kind === 'periodo' ? dd(TODAY, P0(it.start)) : dd(TODAY, nextOcc(it)); return { title: it.title.replace(/ \(ejemplo\)/, ''), cd: cdOf(it), color: colorOf(it), n, open: openDet(it, null) }; }).sort((a, b) => a.n - b.n).slice(0, 5);
+
+    const urg = ACT.find((it) => it.urg);
+    const urgDone = urg && s.done[doneKey(urg, P0(urg.start))];
+
+    // ---- borrador (simular fechas en el calendario) ----
+    const BOR = s.borrador ? { ...s.borrador, id: 'bor', bor: true, monto: num(s.borrador.monto), activo: true } : null;
+    const borSt = BOR ? P0(BOR.start) : null, borEn = BOR ? (endOf(BOR) || addD(borSt, 365)) : null;
+    const inBor = (d) => !!BOR && d >= borSt && d <= borEn;
+    const semTxt = (n) => n < 7 ? n + (n === 1 ? ' día' : ' días') : (n % 7 === 0 ? (n / 7) + (n === 7 ? ' semana' : ' semanas') : Math.floor(n / 7) + (Math.floor(n / 7) === 1 ? ' semana' : ' semanas') + ' y ' + (n % 7) + (n % 7 === 1 ? ' día' : ' días'));
+    const borAjustar = () => set({ sheet: 'prog', pf: { ...PF0(), ...s.borrador, monto: s.borrador && s.borrador.monto ? String(s.borrador.monto) : '' } });
+    const CALI = ACT.filter(vis).concat(BOR ? [BOR] : []);
+    const openCal = (it, d) => it.bor ? borAjustar : openDet(it, d);
+    const isoWeek = (d) => { const t = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 3 - ((d.getDay() + 6) % 7)); const w1 = new Date(t.getFullYear(), 0, 4); return 1 + Math.round((dd(w1, t) - 3 + ((w1.getDay() + 6) % 7)) / 7); };
+    const extrasIn = (it, a, b) => (it.extras || []).map((x) => ({ d: P0(x.fecha), nota: x.nota || 'Fecha especial' })).filter((x) => x.d >= a && x.d <= b);
+
+    // ---- calendario mes ----
+    const first = new Date(s.calY, s.calM, 1), lastDay = new Date(s.calY, s.calM + 1, 0);
+    const lead = (first.getDay() + 6) % 7, gStart = addD(first, -lead);
+    const cells = Math.ceil((lead + lastDay.getDate()) / 7) * 7, gEnd = addD(gStart, cells - 1);
+    const dotMap = {}, pushDot = (k, o) => { (dotMap[k] = dotMap[k] || []).push(o); };
+    CALI.forEach((it) => {
+      occ(it, gStart, gEnd).forEach((d) => pushDot(ISO(d), { bg: colorOf(it), bd: 'none' }));
+      extrasIn(it, gStart, gEnd).forEach((x) => pushDot(ISO(x.d), { bg: 'transparent', bd: '2px solid ' + colorOf(it) }));
+    });
+    const borMon = BOR ? addD(borSt, -((borSt.getDay() + 6) % 7)) : null;
+    const weeks = [];
+    for (let w = 0; w < cells / 7; w++) {
+      const ws = addD(gStart, w * 7), we = addD(ws, 6), dys = [];
+      const enBor = BOR && we >= borSt && ws <= borEn;
+      for (let i = 0; i < 7; i++) {
+        const d = addD(ws, i), iso = ISO(d), inM = d.getMonth() === s.calM, sel = s.sel === iso, today = iso === TISO, b = inBor(d), dots = dotMap[iso] || [];
+        dys.push({ n: d.getDate(), dots: dots.slice(0, 4), bg: sel ? 'var(--ac)' : (b ? 'rgba(246,61,104,.13)' : (today ? 'var(--acs)' : 'transparent')), fg: sel ? '#fff' : 'inherit', op: inM ? 1 : 0.4, weight: today || sel ? 700 : 500, ring: today && !sel ? 'inset 0 0 0 2px var(--ac)' : 'none',
+          aria: DN[d.getDay()] + ' ' + d.getDate() + ' de ' + MESL[d.getMonth()] + (dots.length ? ', ' + dots.length + ' cosas' : '') + (b ? ', dentro de lo que simulas' : ''), pick: () => set({ sel: iso, calY: d.getFullYear(), calM: d.getMonth() }) });
+      }
+      weeks.push({ lbl: enBor ? 'S' + (Math.floor(dd(borMon, ws) / 7) + 1) : String(isoWeek(ws)), wc: enBor ? '#F63D68' : 'var(--mut)', days: dys });
+    }
+    const mSpan = lastDay.getDate();
+    const periodos = CALI.filter((it) => it.kind === 'periodo').map((it) => {
+      const st = P0(it.start), en = endOf(it); if (en < first || st > lastDay) return null;
+      const a = st > first ? st : first, b = en < lastDay ? en : lastDay;
+      return { title: it.title + (it.bor ? ' (simulando)' : ''), sub: (st < first ? 'viene de antes' : 'desde el ' + fD(st)) + ' · ' + (en > lastDay ? 'sigue después' : 'hasta el ' + fD(en)), color: colorOf(it), l: ((a.getDate() - 1) / mSpan * 100) + '%', w: ((dd(a, b) + 1) / mSpan * 100) + '%', open: openCal(it, a) };
+    }).filter(Boolean);
+    const selD = P0(s.sel);
+    const dayItems = [];
+    CALI.forEach((it) => {
+      const lbl = it.hora || (it.dinero && it.dinero !== 'ninguno' && num(it.monto) ? (it.dinero === 'ingreso' ? '+' : '') + fmt0(num(it.monto)) : '');
+      if (occ(it, selD, selD).length) dayItems.push({ ...rowOf(it, selD, lbl), open: openCal(it, selD), title: it.title + (it.bor ? ' (simulando)' : '') });
+      else if (covers(it, selD)) dayItems.push({ ...rowOf(it, selD, ''), open: openCal(it, selD), title: it.title + (it.bor ? ' (simulando)' : '') });
+      extrasIn(it, selD, selD).forEach((x) => dayItems.push({ ...rowOf(it, selD, ''), title: x.nota, sub: 'Fecha especial · ' + it.title, tag: 'especial', tagColor: colorOf(it) }));
+    });
+    const dayTitle = (s.sel === TISO ? 'Hoy, ' : '') + DN[selD.getDay()] + ' ' + selD.getDate() + ' de ' + MESL[selD.getMonth()];
+
+    // ---- vista año ----
+    const yA = new Date(s.calY, 0, 1), yB = new Date(s.calY, 11, 31), yMap = {}, yCount = {};
+    CALI.forEach((it) => {
+      occ(it, yA, yB).forEach((d) => { const k = ISO(d); if (!yMap[k] || it.bor) yMap[k] = colorOf(it); yCount[d.getMonth()] = (yCount[d.getMonth()] || 0) + 1; });
+      if (it.kind === 'periodo') { const st = P0(it.start), en = endOf(it); if (dd(st, en) <= 31 || it.bor) for (let d = st > yA ? st : yA; d <= (en < yB ? en : yB); d = addD(d, 1)) { const k = ISO(d); if (!yMap[k] || it.bor) yMap[k] = colorOf(it); } }
+      extrasIn(it, yA, yB).forEach((x) => { yCount[x.d.getMonth()] = (yCount[x.d.getMonth()] || 0) + 1; });
+    });
+    const anio = [];
+    for (let m = 0; m < 12; m++) {
+      const f1 = new Date(s.calY, m, 1), nD = new Date(s.calY, m + 1, 0).getDate(), ld = (f1.getDay() + 6) % 7, cs = [];
+      for (let i = 0; i < ld; i++) cs.push({ n: '', bg: 'transparent', fg: 'inherit', ring: 'none' });
+      for (let i = 1; i <= nD; i++) { const d = new Date(s.calY, m, i), k = ISO(d), c = yMap[k]; cs.push({ n: i, bg: c || 'var(--sf2)', fg: c ? '#fff' : 'var(--mut)', ring: k === TISO ? '0 0 0 1.5px var(--ink)' : 'none' }); }
+      const isCur = s.calY === TODAY.getFullYear() && m === TODAY.getMonth();
+      anio.push({ name: MESL[m].replace(/^./, (x) => x.toUpperCase()), bd: isCur ? 'var(--ac)' : 'var(--line)', cells: cs, count: yCount[m] ? yCount[m] + (yCount[m] === 1 ? ' cosa' : ' cosas') : 'libre', open: () => set({ view: 'Mes', calM: m, sel: ISO(isCur ? TODAY : f1) }) });
+    }
+
+    // ---- línea de tiempo ----
+    const RANGES = { '1 mes': 1, '2 meses': 2, '4 meses': 4, '6 meses': 6, '1 año': 12 };
+    const nM = RANGES[s.tlRange] || 4, tFrom = first, tTo = addD(new Date(s.calY, s.calM + nM, 1), -1), span = dd(tFrom, tTo) + 1;
+    const pct = (d) => (dd(tFrom, d) / span * 100);
+    const hoyL = (TODAY >= tFrom && TODAY <= tTo ? pct(TODAY) : -10) + '%';
+    const tlMonths = []; for (let i = 0; i < nM; i++) { const d = new Date(s.calY, s.calM + i, 1); tlMonths.push({ name: nM > 6 ? MES[d.getMonth()] : MESL[d.getMonth()] + (d.getMonth() === 0 || i === 0 ? ' ' + String(d.getFullYear()).slice(2) : ''), l: pct(d) + '%' }); }
+    const tlRows = CALI.map((it) => {
+      const st = P0(it.start), en = endOf(it), c = colorOf(it), marks = [];
+      if (it.kind !== 'uno') { const a = st > tFrom ? st : tFrom, b = en && en < tTo ? en : tTo; if (a > b) return null; marks.push({ l: pct(a) + '%', w: ((dd(a, b) + 1) / span * 100) + '%', t: it.kind === 'periodo' ? '4px' : '9px', h: it.kind === 'periodo' ? '16px' : '6px', c, o: it.kind === 'periodo' ? 0.85 : 0.25, bd: 'none' }); }
+      const os = occ(it, tFrom, tTo), ex = extrasIn(it, tFrom, tTo);
+      if (it.kind === 'uno' && !os.length) return null;
+      os.forEach((d) => marks.push({ l: pct(d) + '%', w: Math.max(0.9, 100 / span) + '%', t: '3px', h: '18px', c, o: 1, bd: 'none' }));
+      ex.forEach((x) => marks.push({ l: 'calc(' + pct(x.d) + '% - 3px)', w: '9px', t: '0px', h: '24px', c: 'transparent', o: 1, bd: '2px solid var(--ink)' }));
+      const h = num(it.horas), dias = en ? dd(st, en) + 1 : 0;
+      const sub = it.kind === 'periodo' ? cdOf(it) + ' · ' + semTxt(dias) : it.kind === 'uno' ? fD(st) : os.length + (os.length === 1 ? ' vez' : ' veces') + (dias >= 7 ? ' · ' + semTxt(dias) : '') + (h ? ' · ' + os.length * h + ' h' : '') + (it.dinero === 'ingreso' && num(it.monto) ? ' · +' + fmt0(os.length * num(it.monto)) : it.dinero === 'gasto' && num(it.monto) ? ' · ' + fmt0(os.length * num(it.monto)) : '') + (ex.length ? ' · ' + ex.length + (ex.length === 1 ? ' fecha especial' : ' fechas especiales') : '');
+      return { title: it.title + (it.bor ? ' (simulando)' : ''), tc: it.bor ? '#F63D68' : 'inherit', ol: it.bor ? '2px dashed #F63D68' : 'none', sub, marks, hoy: hoyL, open: openCal(it, os[0] || (st > tFrom ? st : tFrom)), first: it.bor ? new Date(0) : (os[0] || st) };
+    }).filter(Boolean).sort((a, b) => a.first - b.first);
+    const tlRanges = Object.keys(RANGES).map((name) => ({ name: name === '2 meses' ? 'Bimestre' : name === '4 meses' ? 'Cuatrimestre' : name, on: s.tlRange === name ? 'on' : '', pick: () => set({ tlRange: name }) }));
+    const VSTEP = { 'Mes': 1, 'Año': 12, 'Línea': nM, 'Dinero': 1 };
+    const step = VSTEP[s.view] || 1;
+    const calTitle = s.view === 'Año' ? String(s.calY) : s.view === 'Línea' && nM > 1 ? MES[s.calM] + ' – ' + MES[tTo.getMonth()] + ' ' + tTo.getFullYear() : s.view === 'Dinero' ? 'Dinero en el tiempo' : MESL[s.calM].replace(/^./, (x) => x.toUpperCase()) + ' ' + s.calY;
+    const nFilt = FRENTES.filter((f) => s.filt[f] === false).length, nPaus = s.items.filter((it) => it.activo === false).length;
+    const calViews = ['Mes', 'Año', 'Línea', 'Dinero'].map((name) => ({ name, on: s.view === name ? 'on' : '', pick: () => set({ view: name }) }));
+
+    // ---- dinero desde el calendario ----
+    const moneyItems = ACT.filter((it) => it.dinero && it.dinero !== 'ninguno' && num(it.monto) > 0);
+    const esCargoTdc = (it) => it.dinero === 'gasto' && it.paga === 'Tarjeta';
+    const esPagoSale = (it) => it.dinero === 'gasto' && it.paga !== 'Tarjeta';
+    const sumW = (from, to, pred) => moneyItems.filter(pred).reduce((acc, it) => acc + occ(it, from, to).length * num(it.monto), 0);
+    const T30 = addD(TODAY, 30);
+    const sale30 = sumW(TODAY, T30, esPagoSale), entra30 = sumW(TODAY, T30, (it) => it.dinero === 'ingreso'), tdc30 = sumW(TODAY, T30, esCargoTdc);
+    const occList = (from, to, pred) => { const out = []; moneyItems.filter(pred).forEach((it) => occ(it, from, to).forEach((d) => out.push({ it, d }))); return out.sort((a, b) => a.d - b.d); };
+    const prox30 = occList(TODAY, T30, () => true)[0];
+    const prox30Txt = prox30 ? 'lo siguiente: ' + prox30.it.title + ', ' + whenTxt(prox30.d) : 'nada programado';
+
+    // ---- inventario ----
+    const invC = s.inv.filter((a) => a.activo !== false).map((a) => {
+      const d = a.uso > 0 ? a.qty / a.uso : 999, color = d <= 3 ? RED : (d <= 10 ? WARN : OK);
+      const upd = (patch) => set({ inv: s.inv.map((x) => x.id === a.id ? { ...x, ...patch } : x) });
+      const stp = a.unidad === 'ml' ? 50 : 1;
+      return { ...a, gl: gl.inv, dias: d >= 999 ? '—' : Math.floor(d), diasLbl: d >= 999 ? 'sin uso' : (Math.floor(d) === 1 ? 'día' : 'días'), hasObs: !!a.obs, editar: () => set({ sheet: 'insumo', ni: { id: a.id, name: a.name, tipo: a.tipo, qty: String(a.qty), uso: String(a.uso), unidad: a.unidad, obs: a.obs || '' } }), d, color, left: d >= 999 ? 'sin consumo' : (d < 1 ? 'se acaba hoy' : 'para ' + Math.floor(d) + ' días'), pct: Math.max(4, Math.min(100, d / 30 * 100)) + '%',
+        qtyTxt: (Math.round(a.qty * 100) / 100) + ' ' + a.unidad, usoTxt: a.uso + ' ' + a.unidad + ' al día', ariaMenos: 'Quitar ' + stp + ' de ' + a.name, ariaMas: 'Agregar ' + stp + ' a ' + a.name,
+        menos: () => upd({ qty: Math.max(0, a.qty - stp) }), mas: () => upd({ qty: a.qty + stp }),
+        togglePedido: () => upd({ ped: !a.ped }), pedOn: a.ped ? 'on' : '', pedLabel: a.ped ? 'En pedido ✓' : (d <= 5 ? '¿Al pedido?' : 'Al pedido') };
+    });
+    const invSorted = invC.slice().sort((x, y) => x.d - y.d);
+    const pedidoItems = invC.filter((a) => a.ped);
+    const pedido = pedidoItems.map((a) => ({ name: a.name, qtyTxt: a.qtyTxt, aria: 'Ya compré ' + a.name, sel: s.pedSel[a.id] !== false, toggle: () => set({ pedSel: { ...s.pedSel, [a.id]: s.pedSel[a.id] === false } }), compra: s.pedQty[a.id] || '', setCompra: (e) => set({ pedQty: { ...s.pedQty, [a.id]: e.target.value } }) }));
+    const bajos = invC.filter((a) => a.d <= 5).length;
+    const bajosTxt = bajos + (bajos === 1 ? ' insumo por acabarse' : ' insumos por acabarse');
+
+    // ---- cuentas, reglas y motor de movimientos ----
+    const CK = ['Débito', 'Efectivo', 'Dinero reunido', 'Dinero de María', 'Dinero guardado'];
+    const HAYK = CK.slice(0, 4), LIMITE = num(C.limite);
+    const ctaName = (k) => k === 'Tarjeta' ? 'Tarjeta de crédito' : k;
+    const debeTxt = (v) => v > 0.005 ? 'debes ' + fmt(v) : v < -0.005 ? 'saldo a favor ' + fmt(-v) : 'no debes nada';
+    const efLbl = (k) => ({ 'Tarjeta': 'Tarjeta de crédito · debes', 'TdcMes': 'Tarjeta · saldo que debes', 'TdcMsi': 'Tarjeta · compras a meses nuevas', 'Moto': 'Moto · debes' })[k] || k;
+    const efRow = (e) => { const debt = ['Tarjeta', 'TdcMes', 'TdcMsi', 'Moto'].includes(e.k), d = e.b - e.a, good = debt ? d < 0 : d > 0; return { k: efLbl(e.k), a: fmt0(e.a), b: fmt0(e.b), c: Math.abs(d) < 0.5 ? 'var(--mut)' : (good ? OK : RED) }; };
+    const PF_OF = (st) => num(st.precio) * (1 - Math.min((st.asoc ? 10 : 0) + num(st.extra), 90) / 100);
+    const mensOf = (PF, n, tasa, ci) => { const r = num(tasa) / 100 / 12; return ci && r > 0 ? PF * r / (1 - Math.pow(1 + r, -n)) : PF / n; };
+    const toastErr = (msg) => set({ toast: { id: Date.now(), msg, prev: {} } });
+    const hayOf = (cu) => HAYK.reduce((a, k) => a + (cu[k] || 0), 0);
+    const MSI0 = s.tdcMsi ?? 0, pagoMes = Math.max(0, s.tdc - MSI0);
+    const BASE = { cuentas: s.cuentas, tdc: s.tdc, moto: s.moto, msi: MSI0 };
+    const diffSt = (A, Bq) => { const out = []; CK.forEach((k) => { if (Math.abs((Bq.cu[k] || 0) - (A.cu[k] || 0)) > 0.004) out.push({ k, a: A.cu[k] || 0, b: Bq.cu[k] || 0 }); }); const am = A.tdc - A.msi, bm = Bq.tdc - Bq.msi; if (Math.abs(am - bm) > 0.004) out.push({ k: 'TdcMes', a: am, b: bm }); if (Math.abs(A.msi - Bq.msi) > 0.004) out.push({ k: 'TdcMsi', a: A.msi, b: Bq.msi }); if (Math.abs(A.moto - Bq.moto) > 0.004) out.push({ k: 'Moto', a: A.moto, b: Bq.moto }); return out; };
+    const runOps = (ops, base) => {
+      const w = { cu: { ...base.cuentas }, tdc: base.tdc, moto: base.moto, msi: base.msi || 0 }, res = [];
+      ops.forEach((op) => {
+        const m = num(op.monto), snap = { cu: { ...w.cu }, tdc: w.tdc, moto: w.moto, msi: w.msi };
+        let err = '', nota = '', extra = {};
+        const take = (k, amt) => {
+          if (k === 'Tarjeta') { const libre = LIMITE - w.tdc; if (amt > libre + 0.005) return 'No te alcanza el crédito: te quedan ' + fmt(libre) + ' libres en la tarjeta.'; w.tdc += amt; return ''; }
+          if (w.cu[k] === undefined) return 'Elige de dónde sale.';
+          if (amt > w.cu[k] + 0.005) return 'No tienes suficiente en ' + k + ': tienes ' + fmt(w.cu[k]) + '.';
+          w.cu[k] -= amt; return '';
+        };
+        if (op.tipo === 'ajuste') { if (m < 0) err = 'El saldo no puede ser negativo.'; else w.cu[op.de] = m; }
+        else if (op.tipo === 'compra') {
+          const PF = PF_OF(op);
+          if (PF <= 0) err = 'Escribe el precio.';
+          else {
+            const aM = op.con === 'Tarjeta' && op.forma !== 'Contado';
+            err = take(op.con, PF);
+            if (!err && aM) w.msi += PF;
+            if (!err && aM) { const n = parseInt(op.meses, 10) || 1, ci = op.forma === 'Meses con intereses', mens = mensOf(PF, n, op.tasa, ci); extra = { PF, n, mens, interes: mens * n - PF }; nota = 'Se aparta completa de tu crédito (' + fmt0(PF) + ') y se te cobran ' + fmt(mens) + ' al mes por ' + n + ' meses' + (ci ? ' · intereses ' + fmt0(mens * n - PF) : ', sin intereses') + '.'; }
+            else if (!err) { extra = { PF }; nota = 'Pagas ' + fmt0(PF) + ' de una vez.'; }
+          }
+        }
+        else if (m <= 0) err = 'Escribe el monto.';
+        else if (op.tipo === 'gasto') err = take(op.de, m);
+        else if (op.tipo === 'ingreso') {
+          if (op.veces === 'Cada mes') { const n = Math.max(1, parseInt(op.meses, 10) || 1); extra = { n }; nota = 'Hoy no cambia nada: te entran ' + fmt0(m) + ' cada mes por ' + n + ' meses a ' + op.a + ' (' + fmt0(m * n) + ' en total).'; }
+          else w.cu[op.a] += m;
+        }
+        else if (op.tipo === 'pago') {
+          const debt = op.a === 'Moto' ? w.moto : w.tdc, nom = op.a === 'Moto' ? 'la moto' : 'la tarjeta';
+          if (debt <= 0.005) err = 'No debes nada en ' + nom + '.';
+          else if (w.cu[op.de] !== undefined && m > w.cu[op.de] + 0.005) err = 'No tienes suficiente en ' + op.de + ': tienes ' + fmt(w.cu[op.de]) + '.';
+          else if (m > debt + 0.005) err = 'Solo debes ' + fmt(debt) + ' en ' + nom + '. No puedes pagar más que eso.';
+          else { err = take(op.de, m); if (!err) { if (op.a === 'Moto') w.moto -= m; else { const mes = snap.tdc - snap.msi; w.tdc -= m; if (w.msi > w.tdc) w.msi = Math.max(0, w.tdc); nota = w.tdc < 0.005 ? 'La tarjeta queda en ceros: lo que compres después empieza limpio.' : m > mes + 0.005 ? 'El saldo queda en ceros y adelantas ' + fmt(m - mes) + ' de tus compras a meses.' : 'Todavía debes ' + fmt(w.tdc) + ' en la tarjeta.'; } } }
+        }
+        else if (op.tipo === 'mover') {
+          if (op.de === op.a) err = 'Elige dos cuentas distintas.';
+          else {
+            const pedir = op.de === 'Tarjeta', com = pedir ? num(op.comision) : 0, t = num(op.tasa);
+            err = take(op.de, m + com);
+            if (!err) { w.cu[op.a] += m; if (pedir) { extra = { com, interes: t ? m * t / 100 / 12 : 0 }; nota = 'Deuda nueva en la tarjeta: ' + fmt(m + com) + (com ? ' (incluye ' + fmt(com) + ' de comisión)' : ' (no anotaste comisión)') + '. ' + (t ? 'Interés aprox.: ' + fmt(m * t / 100 / 12) + ' al mes mientras no lo pagues.' : 'Anota el interés para saber cuánto te cuesta.'); } }
+          }
+        }
+        if (err) { w.cu = snap.cu; w.tdc = snap.tdc; w.moto = snap.moto; w.msi = snap.msi; }
+        const ef = err ? [] : diffSt(snap, w);
+        const after = { cu: { ...w.cu }, tdc: w.tdc, moto: w.moto, msi: w.msi };
+        res.push({ op, ok: !err, err, ef, nota, extra, after });
+      });
+      return { st: { cuentas: w.cu, tdc: w.tdc, moto: w.moto, tdcMsi: w.msi }, res };
+    };
+    const mkMov = (o, r) => ({ id: Date.now() + Math.random(), fecha: TISO, hora: hhmm(), ...o, ef: r ? r.ef : [], nota: r ? r.nota : '' });
+    const whenOf = (g) => { const d = P0(g.fecha || TISO); return whenTxt(d) + (g.hora && (g.fecha || TISO) === TISO ? ' ' + g.hora : ''); };
+    const openRep = (kind, id) => () => set({ sheet: 'rep', rep: { kind, id: id ?? null } });
+    const conMedio = (k) => k === 'Débito' || k === 'Tarjeta';
+    const TIPON = { gasto: 'Gasto', ingreso: 'Ingreso', pago: 'Pago a deuda', mover: 'Entre cuentas', ajuste: 'Ajuste de saldo' };
+    const movView = (g, i) => {
+      const lado = (k, m) => ctaName(k) + (m ? ' ' + m.toLowerCase() : '');
+      let ico = '−', color = RED, bg = 'rgba(217,45,32,.12)', fg = RED, meta = '', sign = '-';
+      if (g.tipo === 'ingreso') { ico = '+'; color = OK; bg = 'rgba(6,118,71,.12)'; fg = OK; sign = '+'; meta = (g.origen || 'Ingreso') + ' → ' + lado(g.a); }
+      else if (g.tipo === 'mover') { ico = '⇄'; color = g.de === 'Tarjeta' ? WARN : 'var(--mut)'; bg = 'var(--sf2)'; fg = 'var(--mut)'; sign = ''; meta = lado(g.de) + ' → ' + lado(g.a) + (g.de === 'Tarjeta' ? ' (deuda nueva)' : ''); }
+      else if (g.tipo === 'ajuste') { ico = '='; color = 'var(--mut)'; bg = 'var(--sf2)'; fg = 'var(--mut)'; sign = g.monto >= 0 ? '+' : '-'; meta = 'Corregiste ' + g.de; }
+      else if (g.tipo === 'pago') { meta = lado(g.de) + ' → ' + (g.a === 'Moto' ? 'Moto' : 'Tarjeta de crédito') + ' (baja tu deuda)'; }
+      else meta = lado(g.de, g.medio) + (g.frente ? ' · para ' + g.frente : '');
+      return { concepto: g.concepto, meta: meta + ' · ' + whenOf(g), montoTxt: sign + fmt(Math.abs(g.monto)), ico, color, bg, fg, gl: i === 0 && gl.mov ? 'glow' : '', open: openRep('mov', g.id) };
+    };
+
+    // ---- compra del anaquel ----
+    const registrarCompra = () => {
+      const monto = num(s.pc.monto);
+      const bought = pedidoItems.filter((a) => s.pedSel[a.id] !== false);
+      if (!bought.length) return;
+      const inv = s.inv.map((x) => { const b = bought.find((y) => y.id === x.id); return b ? { ...x, qty: x.qty + num(s.pedQty[x.id]), ped: false } : x; });
+      const patch = { inv, pedQty: {}, pedSel: {}, pc: { monto: '', de: s.pc.de }, sheet: null };
+      if (monto > 0) {
+        const r = runOps([{ tipo: 'gasto', monto, de: s.pc.de }], BASE), x = r.res[0];
+        if (!x.ok) { toastErr('No se puede registrar: ' + x.err); return; }
+        Object.assign(patch, { cuentas: r.st.cuentas, tdc: r.st.tdc, moto: r.st.moto, tdcMsi: r.st.tdcMsi });
+        patch.gastos = [mkMov({ tipo: 'gasto', monto: -monto, concepto: 'Compra del anaquel: ' + bought.map((b) => b.name).join(', '), de: s.pc.de, frente: 'María' }, x), ...s.gastos];
+      }
+      act(patch, 'Compra registrada: se sumó al anaquel' + (monto > 0 ? ' y se descontó ' + fmt0(monto) : ''), { title: '¡Anaquel surtido!', line: bought.map((b) => b.name).join(', ') + (monto > 0 ? ' · pagaste ' + fmt0(monto) + ' con ' + ctaName(s.pc.de).toLowerCase() : ''), color: '#079455' });
+    };
+    const exportTxt = 'Pedido para María:\n' + pedidoItems.map((a) => '• ' + a.name + ' (quedan ' + a.qtyTxt + ')' + (a.obs ? ' — ' + a.obs : '')).join('\n');
+    const copiarPedido = () => { try { navigator.clipboard && navigator.clipboard.writeText(exportTxt); } catch (e) { } set({ copied: true }); setTimeout(() => this.setState({ copied: false }), 2500); };
+
+    // ---- hoja de movimientos (gasto, ingreso, mover, pago, ajuste) ----
+    const MF0 = { tipo: 'gasto', monto: '', fecha: TISO, concepto: '', de: 'Débito', medio: 'Digital', frente: 'María', a: 'Débito', origen: 'Clases', comision: '', tasa: '', deuda: 'Tarjeta', quinc: false };
+    const openMf = (tipo, extra) => () => set({ sheet: 'mf', files: [], mf: { ...MF0, tipo, ...(tipo === 'mover' || tipo === 'pago' ? { de: 'Dinero reunido' } : {}), ...(tipo === 'pago' && extra && extra.deuda === 'Moto' ? { monto: String(s.reciboMonto) } : {}), ...(extra || {}) } });
+    const mf = { ...MF0, ...(s.mf || {}) };
+    const mfUp = (o) => set({ mf: { ...mf, ...o } });
+    const mfSet = {}; ['monto', 'fecha', 'concepto', 'de', 'a', 'comision', 'tasa'].forEach((k) => { mfSet[k] = (e) => mfUp({ [k]: e.target.value }); });
+    const mfPedir = mf.tipo === 'mover' && mf.de === 'Tarjeta';
+    const mfOp = mf.tipo === 'pago' ? { tipo: 'pago', monto: mf.monto, de: mf.de, a: mf.deuda } : mf.tipo === 'gasto' ? { tipo: 'gasto', monto: mf.monto, de: mf.de } : mf.tipo === 'ingreso' ? { tipo: 'ingreso', monto: mf.monto, a: mf.a } : mf.tipo === 'mover' ? { tipo: 'mover', monto: mf.monto, de: mf.de, a: mf.a, comision: mf.comision, tasa: mf.tasa } : { tipo: 'ajuste', monto: mf.monto, de: mf.de };
+    const mfRun = runOps([mfOp], BASE), mfR = mfRun.res[0];
+    const mfVacio = mf.tipo === 'ajuste' ? String(mf.monto).trim() === '' : num(mf.monto) <= 0;
+    const MFT = { gasto: '− Gasto', ingreso: '+ Ingreso', mover: '⇄ Mover', pago: 'Pagar deuda' };
+    const mfTipos = Object.keys(MFT).map((k) => ({ name: MFT[k], on: mf.tipo === k ? 'on' : '', pick: () => set({ mf: { ...mf, tipo: k, de: k === 'gasto' ? 'Débito' : (k === 'mover' || k === 'pago' ? 'Dinero reunido' : mf.de), monto: k === 'pago' && mf.deuda === 'Moto' ? String(s.reciboMonto) : mf.monto } }) }));
+    const mfTitle = { gasto: 'Registrar gasto', ingreso: 'Registrar ingreso', mover: mfPedir ? 'Pedir a la tarjeta' : 'Mover dinero', pago: 'Pagar una deuda', ajuste: 'Ajustar saldo' }[mf.tipo];
+    const mfHint = { gasto: 'Un gasto que ya salió. Se descuenta de donde lo pagaste; si fue con la de crédito, sube lo que debes.', ingreso: 'Dinero que ya te llegó: de dónde vino y a dónde llegó.', mover: 'Pasar dinero entre tus cuentas: no ganas ni pierdes, solo cambia de lugar. Si sale de la tarjeta de crédito, es pedirle prestado.', pago: 'Abonar a la tarjeta o a la moto. Solo con dinero que sí tienes, y no más de lo que debes.', ajuste: 'Escribe cuánto tienes de verdad. La app corrige la cifra y lo deja anotado.' }[mf.tipo];
+    const mfMontoLbl = { gasto: 'Cuánto', ingreso: 'Cuánto entró', mover: mfPedir ? 'Cuánto pides' : 'Cuánto mueves', pago: 'Cuánto pagas', ajuste: 'Cuánto tienes ahora' }[mf.tipo];
+    const mfBtn = { gasto: 'Guardar gasto', ingreso: 'Guardar ingreso', mover: mfPedir ? 'Registrar lo que pedí' : 'Mover', pago: mf.deuda === 'Moto' ? 'Pagar recibo ' + (s.recibo + 1) : 'Registrar pago', ajuste: 'Ajustar' }[mf.tipo];
+    const mfDeudas = [['Tarjeta', 'Tarjeta de crédito'], ['Moto', 'Moto']].map(([k, name]) => ({ name, on: mf.deuda === k ? 'on' : '', pick: () => mfUp({ deuda: k, monto: k === 'Moto' ? String(s.reciboMonto) : '' }) }));
+    const mfAtajos = mf.deuda === 'Moto' ? [{ name: 'Recibo ' + (s.recibo + 1) + ': ' + fmt(s.reciboMonto), pick: () => mfUp({ monto: String(s.reciboMonto) }) }]
+      : [{ name: 'Dejarla en ceros: ' + fmt(Math.max(0, s.tdc)), pick: () => mfUp({ monto: String(Math.max(0, Math.round(s.tdc * 100) / 100)) }) }];
+    const ORIGENES = ['Clases', 'Pensión de María', 'Bienestar', 'Incapacidad', 'Apoyo familiar', 'Otro'];
+    const mfOrigenes = ORIGENES.map((name) => ({ name, on: mf.origen === name ? 'on' : '', pick: () => mfUp({ origen: name, a: ['Pensión de María', 'Bienestar', 'Incapacidad'].includes(name) ? 'Dinero de María' : mf.a }) }));
+    const mfMedios = ['Física', 'Digital'].map((name) => ({ name: 'Tarjeta ' + name.toLowerCase(), on: mf.medio === name ? 'on' : '', pick: () => mfUp({ medio: name }) }));
+    const mfFrentes = ['María', 'Paty', 'Moto', 'Casa', 'Personal'].map((name) => ({ name, on: mf.frente === name ? 'on' : '', pick: () => mfUp({ frente: name }) }));
+    const mfGuardar = () => {
+      if (mfVacio) { toastErr('Escribe el monto.'); return; }
+      if (!mfR.ok) { toastErr('No se puede: ' + mfR.err); return; }
+      const st = mfRun.st, m = num(mf.monto), fecha = mf.fecha || TISO;
+      const patch = { sheet: null, files: [], cuentas: st.cuentas, tdc: st.tdc, moto: st.moto, tdcMsi: st.tdcMsi };
+      const medio = mf.tipo === 'gasto' && conMedio(mf.de) ? mf.medio : '';
+      let mov, msg, cele = null;
+      if (mf.tipo === 'gasto') { mov = mkMov({ tipo: 'gasto', monto: -m, concepto: mf.concepto || 'Gasto', de: mf.de, medio, frente: mf.frente, fecha, files: s.files }, mfR); msg = 'Gasto de ' + fmt0(m) + ' guardado (' + ctaName(mf.de) + (medio ? ' ' + medio.toLowerCase() : '') + ')'; }
+      else if (mf.tipo === 'ingreso') { mov = mkMov({ tipo: 'ingreso', monto: m, concepto: mf.concepto || mf.origen, origen: mf.origen, a: mf.a, fecha }, mfR); msg = 'Ingreso de ' + fmt0(m) + ' guardado'; cele = { title: '¡Entró dinero!', line: '+' + fmt0(m) + ' de ' + mf.origen.toLowerCase() + ' · llegó a ' + mf.a, color: '#079455' }; }
+      else if (mf.tipo === 'mover') { mov = mkMov({ tipo: 'mover', monto: m, concepto: mfPedir ? 'Pedí a la tarjeta' : 'Moví dinero', de: mf.de, a: mf.a, comision: mfPedir ? num(mf.comision) : 0, tasa: mfPedir ? num(mf.tasa) : 0, fecha }, mfR); msg = mfPedir ? 'Pediste ' + fmt0(m) + ' a la tarjeta: ahora ' + debeTxt(st.tdc) : 'Moviste ' + fmt0(m) + ' de ' + mf.de + ' a ' + mf.a; }
+      else if (mf.tipo === 'pago' && mf.deuda === 'Moto') {
+        const n = s.recibo + 1; mov = mkMov({ tipo: 'pago', monto: -m, concepto: 'Moto, recibo ' + n, de: mf.de, a: 'Moto', fecha }, mfR);
+        patch.recibo = n; patch.recibos = [{ n, fecha, monto: m, de: mf.de }, ...s.recibos];
+        if (mf.quinc && Math.abs(m - s.reciboMonto) > 0.004) { patch.reciboMonto = m; patch.items = s.items.map((x) => x.id === IDS.motoRecibo ? { ...x, monto: m } : x); }
+        msg = 'Recibo ' + n + ' de la moto pagado'; cele = { title: '¡Recibo ' + n + ' pagado!', line: 'Te faltan ' + (C.motoTotal - n) + ' recibos para liquidar la moto', color: '#0E9384', hasBar: true, from: (s.recibo / (C.motoTotal || 1) * 100) + '%', to: (n / (C.motoTotal || 1) * 100) + '%', barLbl: 'Llevas ' + n + ' de ' + C.motoTotal };
+      }
+      else if (mf.tipo === 'pago') { mov = mkMov({ tipo: 'pago', monto: -m, concepto: 'Pago a la tarjeta', de: mf.de, a: 'Tarjeta', fecha }, mfR); msg = 'Pago de ' + fmt0(m) + ' a la tarjeta'; const pa = Math.round(100 - s.tdc / LIMITE * 100), pb = Math.round(100 - st.tdc / LIMITE * 100); cele = { title: '¡Pago hecho!', line: 'Antes: ' + debeTxt(s.tdc) + '. Ahora: ' + debeTxt(st.tdc) + '.', color: '#079455', hasBar: true, from: pa + '%', to: pb + '%', barLbl: 'Crédito libre: ' + pb + '% de tu tarjeta' }; }
+      else { mov = mkMov({ tipo: 'ajuste', monto: m - (s.cuentas[mf.de] || 0), concepto: 'Ajuste de saldo', de: mf.de, a: mf.de, fecha }, mfR); msg = mf.de + ' ajustado a ' + fmt0(m); }
+      patch.gastos = [mov, ...s.gastos];
+      act(patch, msg, cele);
+    };
+
+    // ---- cuentas ----
+    const cargosDe = (k) => ACT.filter((it) => it.dinero === 'gasto' && num(it.monto) > 0 && it.paga === k);
+    const llegaA = (k) => ACT.filter((it) => it.dinero === 'ingreso' && num(it.monto) > 0 && (it.a || 'Débito') === k);
+    const sinCuenta = ACT.filter((it) => it.dinero === 'gasto' && num(it.monto) > 0 && !it.paga);
+    const gd = s.guardado || { donde: '', origen: '' };
+    const CTAS = [
+      { k: 'Débito', ico: 'TD', tipo: 'Tarjeta de débito', sub: 'física y digital · misma cuenta' },
+      { k: 'Tarjeta', ico: 'TC', tipo: 'Tarjeta de crédito', sub: 'física y digital · corte ' + C.corteTxt },
+      { k: 'Efectivo', ico: '$', tipo: 'Efectivo', sub: 'lo que traes' },
+      { k: 'Dinero reunido', ico: 'DR', tipo: 'Bolsa', sub: C.reunidoSub },
+      { k: 'Dinero de María', ico: 'M', tipo: 'Bolsa', sub: C.mariaBolsaSub || 'pensión, Bienestar, apoyos' },
+      { k: 'Dinero guardado', ico: 'G', tipo: 'Guardado', sub: gd.donde ? 'en ' + gd.donde : 'toca para anotar dónde está' }
+    ];
+    const goCuenta = (k) => () => set({ tab: 'cuenta', sheet: null, cuentaSel: k });
+    const goCuentas = () => set({ tab: 'cuentas', sheet: null });
+    const ctaRow = (k) => { const c = CTAS.find((x) => x.k === k); if (k === 'Tarjeta') return { name: 'Tarjeta de crédito', ico: c.ico, sub: c.sub + ' · ' + cargosDe('Tarjeta').length + ' cargos fijos', txt: fmt0(Math.abs(s.tdc)), lbl: s.tdc > 0.005 ? 'debes' : s.tdc < -0.005 ? 'saldo a favor' : 'no debes', color: s.tdc > 0.005 ? WARN : OK, open: goCuenta(k) };
+      return { name: k, ico: c.ico, sub: k === 'Débito' ? c.sub + ' · ' + cargosDe('Débito').length + ' cargos fijos' : c.sub, txt: fmt0(s.cuentas[k] || 0), lbl: k === 'Dinero guardado' ? 'guardado' : 'tienes', color: k === 'Dinero guardado' ? 'var(--mut)' : 'inherit', open: goCuenta(k) }; };
+    const ctaGroups = [
+      { name: 'Tarjetas', hasNote: false, note: '', gl: gl.tdc || gl.hay, bs: 'solid', rows: [ctaRow('Débito'), ctaRow('Tarjeta')] },
+      { name: 'Efectivo y bolsas', hasNote: true, note: 'Junto con la débito suman "Cuánto hay": ' + fmt0(hay) + '.', gl: gl.hay, bs: 'solid', rows: [ctaRow('Efectivo'), ctaRow('Dinero reunido'), ctaRow('Dinero de María')] },
+      { name: 'Guardado', hasNote: true, note: 'No cuenta en "Cuánto hay" ni lo usan las estrategias. Solo se mueve si tú lo mueves.', gl: '', bs: 'dashed', rows: [ctaRow('Dinero guardado')] }
+    ];
+    const in30 = (it) => occ(it, TODAY, T30);
+    const ct = (() => {
+      const k = s.cuentaSel; const meta = CTAS.find((c) => c.k === k); if (!meta) return { actions: [], cargos: [], movs: [], medios: [] };
+      const isCr = k === 'Tarjeta', isG = k === 'Dinero guardado', cargos = cargosDe(k).concat(llegaA(k));
+      const movs = s.gastos.filter((g) => g.de === k || g.a === k);
+      const cargo30 = cargosDe(k).reduce((acc, it) => acc + in30(it).length * num(it.monto), 0);
+      const saldo = isCr ? null : (s.cuentas[k] || 0);
+      const falta = k === 'Débito' && cargo30 > saldo ? cargo30 - saldo : 0;
+      const medios = conMedio(k) ? ['Física', 'Digital'].map((m) => { const subs = cargosDe(k).filter((it) => it.medio === m).length; const nm = movs.filter((g) => g.medio === m).length; return { name: 'Tarjeta ' + m.toLowerCase(), txt: subs + (subs === 1 ? ' cargo fijo' : ' cargos fijos') + ' · ' + nm + ' mov.' }; }) : [];
+      return { name: isCr ? 'Tarjeta de crédito' : k, tipo: meta.tipo, goBack: goCuentas,
+        q: isCr ? (s.tdc < -0.005 ? 'Saldo a favor' : 'Lo que debes') : (isG ? 'Lo que tienes guardado' : 'Lo que tienes'), big: isCr ? fmt(Math.abs(s.tdc)) : fmt(saldo), color: isCr ? (s.tdc > 0.005 ? WARN : OK) : 'inherit', gl: isCr ? gl.tdc : gl.hay,
+        sub: isCr ? 'Libre: ' + fmt0(LIMITE - s.tdc) + ' de ' + fmt0(LIMITE) + ' · fecha límite de pago ' + C.pagoTxt + (MSI0 > 0.005 ? ' · compras a meses nuevas: ' + fmt0(MSI0) : '') : isG ? 'Aparte de "Cuánto hay". Tú decides cuándo moverlo.' : (cargo30 ? 'Cargos de esta cuenta en 30 días: ' + fmt0(cargo30) : meta.sub),
+        hasBar: isCr, bar: Math.max(0, Math.min(100, Math.round(s.tdc / LIMITE * 100))) + '%',
+        hasAlert: falta > 0, alert: 'En los próximos 30 días se cobran ' + fmt0(cargo30) + ' a esta tarjeta y tienes ' + fmt0(saldo) + '. Te faltan ' + fmt0(falta) + '.', meter: openMf('mover', { a: k, monto: String(Math.ceil(falta)) }),
+        isGuardado: isG, donde: gd.donde, origen: gd.origen, setDonde: (e) => act({ guardado: { ...gd, donde: e.target.value } }, 'Anotado dónde está el dinero guardado'), setOrigen: (e) => act({ guardado: { ...gd, origen: e.target.value } }, 'Anotado de dónde salió el dinero guardado'),
+        hasMedios: conMedio(k), medios,
+        actions: isCr ? [{ name: 'Pagar la tarjeta', cls: 'btn', go: openMf('pago', { deuda: 'Tarjeta', monto: String(Math.round(s.tdc * 100) / 100) }) }, { name: 'Pedir a la tarjeta', cls: 'btn2', go: openMf('mover', { de: 'Tarjeta', a: 'Débito' }) }, { name: '− Gasto con esta tarjeta', cls: 'btn2', go: openMf('gasto', { de: 'Tarjeta' }) }]
+          : isG ? [{ name: '⇄ Guardar más aquí', cls: 'btn2', go: openMf('mover', { de: 'Dinero reunido', a: k }) }, { name: '⇄ Sacar de aquí', cls: 'btn2', go: openMf('mover', { de: k, a: 'Débito' }) }, { name: 'Ajustar saldo', cls: 'btn2', go: openMf('ajuste', { de: k, monto: String(saldo) }) }]
+          : [{ name: '− Gasto', cls: 'btn2', go: openMf('gasto', { de: k }) }, { name: '⇄ Meterle dinero', cls: 'btn2', go: openMf('mover', { a: k, de: k === 'Dinero reunido' ? 'Débito' : 'Dinero reunido' }) }, { name: '+ Ingreso', cls: 'btn2', go: openMf('ingreso', { a: k }) }, { name: 'Ajustar saldo', cls: 'btn2', go: openMf('ajuste', { de: k, monto: String(saldo) }) }],
+        cargosLbl: isCr ? 'Suscripciones, cargos fijos y compras a meses' : 'Cargos fijos y lo que llega aquí', cargosVacio: isG ? 'El dinero guardado no tiene cargos.' : 'Ninguno asignado. En la ficha de un pago, Editar › "Con qué se paga".',
+        cargos: cargos.map((it) => { const nx = nextOcc(it); return { title: it.title, color: colorOf(it), sub: ruleTxt(it).split(' · ')[0] + (it.medio ? ' · tarjeta ' + it.medio.toLowerCase() : '') + (it.msi ? ' · a meses' : ''), amt: (it.dinero === 'ingreso' ? '+' : '−') + fmt0(num(it.monto)), right: nx ? whenTxt(nx) : '', open: openDet(it, nx) }; }),
+        hasCargos: cargos.length > 0, noCargos: cargos.length === 0, movs: movs.map(movView), hasMovs: movs.length > 0, noMovs: movs.length === 0,
+        hasDetalle: isCr, detalle: openRep('tdc') };
+    })();
+    const movF = s.movFilt || 'Todo';
+    const movSel = s.gastos.filter((g) => movF === 'Todo' || (movF === 'Entradas' && g.tipo === 'ingreso') || (movF === 'Salidas' && (g.tipo === 'gasto' || g.tipo === 'pago')) || (movF === 'Entre cuentas' && (g.tipo === 'mover' || g.tipo === 'ajuste')));
+    const movFiltros = ['Todo', 'Entradas', 'Salidas', 'Entre cuentas'].map((name) => ({ name, on: movF === name ? 'on' : '', pick: () => set({ movFilt: name }) }));
+
+    // ---- calendario: vista de dinero ----
+    const CDT = ['Ya pasó', 'Esta semana', 'Lo que viene'], cdTab = CDT.includes(s.cdTab) ? s.cdTab : 'Esta semana';
+    const cdTabs = CDT.map((name) => ({ name, on: cdTab === name ? 'on' : '', pick: () => set({ cdTab: name }) }));
+    const cdRow = (it, d) => ({ title: it.title, sub: whenTxt(d) + (it.dinero === 'ingreso' ? ' · llega a ' + (it.a || 'Débito') : it.paga ? ' · con ' + ctaName(it.paga).toLowerCase() : ' · falta decir con qué'), v: (it.dinero === 'ingreso' ? '+' : '−') + fmt0(num(it.monto)), vc: it.dinero === 'ingreso' ? OK : (it.paga === 'Tarjeta' ? WARN : RED), color: colorOf(it), go: openDet(it, d) });
+    const cdGroup = (ico, name, color, list, sign) => ({ ico, name, color, rows: list, total: list.length ? sign + fmt0(list.reduce((a, r) => a + num(String(r.v).replace(/[^0-9.]/g, '')), 0)) : '' });
+    let cdGroups = [], cdHint = '';
+    if (cdTab === 'Ya pasó') {
+      cdHint = 'Lo que registraste (los últimos 60 días) y lo que el calendario tenía programado. Toca uno para ver su reporte.';
+      const desde = addD(TODAY, -60), reg = s.gastos.filter((g) => P0(g.fecha || TISO) >= desde);
+      const gRow = (g) => { const v = movView(g); return { title: g.concepto, sub: v.meta, v: v.montoTxt, vc: v.color, color: COLORS[g.frente] || (g.tipo === 'ingreso' ? COLORS.Ingresos : COLORS.Dinero), go: v.open }; };
+      cdGroups = [
+        cdGroup('−', 'Gastos registrados', RED, reg.filter((g) => g.tipo === 'gasto').map(gRow), '−'),
+        cdGroup('+', 'Ingresos registrados', OK, reg.filter((g) => g.tipo === 'ingreso').map(gRow), '+'),
+        cdGroup('↓', 'Pagos a deudas', 'var(--ac)', reg.filter((g) => g.tipo === 'pago').map(gRow), '−'),
+        cdGroup('⇄', 'Entre cuentas', 'var(--mut)', reg.filter((g) => g.tipo === 'mover' || g.tipo === 'ajuste').map(gRow), ''),
+        cdGroup('◷', 'Programado que ya pasó (30 días)', 'var(--mut)', occList(addD(TODAY, -30), addD(TODAY, -1), () => true).reverse().map((o) => cdRow(o.it, o.d)), '')
+      ].filter((g) => g.rows.length);
+    } else {
+      const [a, b] = cdTab === 'Esta semana' ? [TODAY, addD(TODAY, 6)] : [addD(TODAY, 7), addD(TODAY, 60)];
+      cdHint = cdTab === 'Esta semana' ? 'Lo que toca de hoy al ' + fD(b) + ', por tipo. Toca uno para abrir su ficha.' : 'Del ' + fD(a) + ' al ' + fD(b) + ' (60 días). Toca uno para abrir su ficha.';
+      cdGroups = [
+        cdGroup('−', 'Pagos (sale dinero)', RED, occList(a, b, esPagoSale).map((o) => cdRow(o.it, o.d)), '−'),
+        cdGroup('+', 'Ingresos', OK, occList(a, b, (it) => it.dinero === 'ingreso').map((o) => cdRow(o.it, o.d)), '+'),
+        cdGroup('▭', 'Cargos a tu tarjeta (suben lo que debes)', WARN, occList(a, b, esCargoTdc).map((o) => cdRow(o.it, o.d)), '')
+      ].filter((g) => g.rows.length);
+    }
+
+    // ---- estrategias y simulador ----
+    const sm = { steps: [], nombre: '', editId: null, ...(s.sm || {}) }, steps = sm.steps;
+    const newStep = (tipo, o) => ({ id: Date.now() + Math.random(), tipo, que: '', precio: '', asoc: false, extra: '', forma: 'Meses sin intereses', meses: tipo === 'ingreso' ? '6' : '12', tasa: '', comision: '', con: tipo === 'compra' ? 'Tarjeta' : 'Dinero reunido', monto: '', a: tipo === 'pago' ? 'Tarjeta' : 'Débito', de: 'Dinero reunido', origen: '', veces: 'Una vez', ...(o || {}) });
+    const setSm = (o) => set({ sm: { ...sm, ...o } });
+    const setSteps = (st) => setSm({ steps: st });
+    const updStep = (id, patch) => setSteps(steps.map((x) => x.id === id ? { ...x, ...patch } : x));
+    const stepToOp = (st) => st.tipo === 'compra' ? { ...st, tipo: 'compra' } : st.tipo === 'pago' ? { tipo: 'pago', monto: st.monto, de: st.con, a: st.a } : st.tipo === 'ingreso' ? { tipo: 'ingreso', monto: st.monto, a: st.a, veces: st.veces, meses: st.meses } : { tipo: 'mover', monto: st.monto, de: st.de, a: st.a, comision: st.comision, tasa: st.tasa };
+    const vacioStep = (st) => st.tipo === 'compra' ? num(st.precio) <= 0 : num(st.monto) <= 0;
+    const evalEstr = (stArr) => {
+      const r = runOps(stArr.map(stepToOp), BASE), meses = [];
+      for (let i = 0; i < 24; i++) meses.push([]);
+      let intereses = 0;
+      r.res.forEach((x, j) => {
+        if (!x.ok) return; const st = stArr[j];
+        if (st.tipo === 'compra' && x.extra.n) { intereses += x.extra.interes; for (let k = 1; k <= x.extra.n && k <= 24; k++) meses[k - 1].push({ s: '−', c: RED, n: -x.extra.mens, t: (st.que || 'Compra') + ': mensualidad ' + k + ' de ' + x.extra.n + ' (' + fmt(x.extra.mens) + '), se suma a tu pago de la tarjeta' }); }
+        if (st.tipo === 'ingreso' && x.extra.n) for (let k = 1; k <= x.extra.n && k <= 24; k++) meses[k - 1].push({ s: '+', c: OK, n: num(st.monto), t: (st.origen || 'Ingreso') + ' ' + k + ' de ' + x.extra.n + ' (' + fmt0(num(st.monto)) + ') llega a ' + st.a });
+        if (st.tipo === 'mover' && st.de === 'Tarjeta') { intereses += x.extra.com || 0; if (x.extra.interes) meses[0].push({ s: '−', c: RED, n: -x.extra.interes, t: 'Interés aprox. de lo que pediste a la tarjeta (' + fmt(x.extra.interes) + ') si no lo pagas' }); }
+      });
+      const errs = r.res.filter((x, j) => !x.ok && !vacioStep(stArr[j])).length, vacios = stArr.filter(vacioStep).length;
+      const extraMes = meses[0].reduce((a, e) => a + e.n, 0), nMeses = meses.filter((m) => m.length).length;
+      return { r, meses, intereses, errs, vacios, tienes: hayOf(r.st.cuentas), debes: r.st.tdc + r.st.moto, libre: LIMITE - r.st.tdc, extraMes, nMeses };
+    };
+    const autoName = (stArr) => stArr.map((st) => st.tipo === 'compra' ? (st.que || 'Compra') + ' ' + (st.con !== 'Tarjeta' || st.forma === 'Contado' ? 'de contado' : 'a ' + st.meses + (st.forma === 'Meses con intereses' ? ' meses con interés' : ' MSI')) : st.tipo === 'pago' ? 'pagar ' + fmt0(num(st.monto)) + ' a ' + (st.a === 'Tarjeta' ? 'la tarjeta' : 'la moto') : st.tipo === 'ingreso' ? '+' + fmt0(num(st.monto)) + (st.veces === 'Cada mes' ? ' al mes' : '') : (st.de === 'Tarjeta' ? 'pedir ' : 'mover ') + fmt0(num(st.monto))).join(' + ').replace(/^./, (c) => c.toUpperCase());
+    const descStep = (st) => st.tipo === 'compra' ? 'Comprar ' + (st.que || 'algo') + ' (' + fmt0(PF_OF(st)) + ') con ' + ctaName(st.con).toLowerCase() + (st.con === 'Tarjeta' && st.forma !== 'Contado' ? ' a ' + st.meses + ' meses' : ' de contado') : st.tipo === 'pago' ? 'Pagar ' + fmt0(num(st.monto)) + ' a ' + (st.a === 'Tarjeta' ? 'la tarjeta' : 'la moto') + ' con ' + st.con.toLowerCase() : st.tipo === 'ingreso' ? 'Recibir ' + fmt0(num(st.monto)) + (st.veces === 'Cada mes' ? ' cada mes por ' + st.meses + ' meses' : '') + ' en ' + st.a : (st.de === 'Tarjeta' ? 'Pedir ' + fmt0(num(st.monto)) + ' a la tarjeta' : 'Mover ' + fmt0(num(st.monto)) + ' de ' + st.de) + ' a ' + st.a;
+    const E = evalEstr(steps);
+    const TIPOS = { compra: ['Compra', '−', RED], pago: ['Pago a deuda', '↓', 'var(--ac)'], ingreso: ['Ingreso', '+', OK], mover: ['Mover dinero', '⇄', 'var(--mut)'] };
+    const smSteps = steps.map((st, i) => {
+      const x = E.r.res[i] || { ok: false, err: '', ef: [], nota: '' }, f = {};
+      ['que', 'precio', 'extra', 'meses', 'tasa', 'con', 'monto', 'a', 'de', 'origen', 'comision'].forEach((k) => { f[k] = (e) => updStep(st.id, { [k]: e.target.value }); });
+      const base = { ...st, n: i + 1, label: TIPOS[st.tipo][0], ico: TIPOS[st.tipo][1], color: TIPOS[st.tipo][2], f,
+        up: () => { if (i === 0) return; const a = steps.slice(); [a[i - 1], a[i]] = [a[i], a[i - 1]]; setSteps(a); }, remove: () => setSteps(steps.filter((y) => y.id !== st.id)),
+        isCompra: st.tipo === 'compra', isPago: st.tipo === 'pago', isIngreso: st.tipo === 'ingreso', isMover: st.tipo === 'mover',
+        hasErr: !x.ok && !vacioStep(st), err: x.err, hasEf: x.ok && x.ef.length > 0, ef: x.ef.map(efRow), hasNota: x.ok && !!x.nota, nota: x.nota };
+      if (st.tipo === 'compra') {
+        const P = num(st.precio), d = (st.asoc ? 10 : 0) + num(st.extra), PF = PF_OF(st), esTdc = st.con === 'Tarjeta', forma = esTdc ? st.forma : 'Contado';
+        return { ...base, asocOn: st.asoc ? 'on' : '', toggleAsoc: () => updStep(st.id, { asoc: !st.asoc }), hasDesc: P > 0 && d > 0, descTxt: 'Precio final ' + fmt0(PF) + ' · ahorras ' + fmt0(P - PF) + ' (' + d + '%)', esTdc,
+          formas: ['Contado', 'Meses sin intereses', 'Meses con intereses'].map((name) => ({ name, on: forma === name ? 'on' : '', pick: () => updStep(st.id, { forma: name }) })), aMeses: esTdc && forma !== 'Contado', conInt: esTdc && forma === 'Meses con intereses' };
+      }
+      if (st.tipo === 'pago') { const debt = st.a === 'Moto' ? s.moto : s.tdc, q = st.a === 'Moto' ? s.reciboMonto : Math.max(0, debt); return { ...base, todoTxt: st.a === 'Moto' ? 'Un recibo (' + fmt(q) + ')' : 'Dejarla en ceros (' + fmt(q) + ')', todo: () => updStep(st.id, { monto: String(Math.round(q * 100) / 100) }) }; }
+      if (st.tipo === 'ingreso') return { ...base, cadaMes: st.veces === 'Cada mes', veces: ['Una vez', 'Cada mes'].map((name) => ({ name, on: st.veces === name ? 'on' : '', pick: () => updStep(st.id, { veces: name }) })) };
+      return { ...base, esPedir: st.de === 'Tarjeta' };
+    });
+    const rowD = (k, a, b, debt, strong) => { const d = b - a, same = Math.abs(d) < 0.5, good = debt ? d < 0 : d > 0; return { k, a: fmt0(a), b: fmt0(b), delta: same ? '= se queda igual' : (good ? '▲ ' : '▼ ') + (d > 0 ? '+' : '−') + fmt0(Math.abs(d)), c: same ? 'var(--mut)' : (good ? OK : RED), op: same && !strong ? 0.5 : 1, w: strong ? 700 : 500, bg: strong ? 'var(--sf2)' : 'transparent' }; };
+    const fs = E.r.st;
+    const smRows = CK.map((k) => rowD(k + (k === 'Dinero guardado' ? ' (aparte)' : ''), s.cuentas[k] || 0, fs.cuentas[k] || 0, false))
+      .concat([rowD('Tarjeta · saldo que debes', pagoMes, fs.tdc - fs.tdcMsi, true), rowD('Tarjeta · compras a meses nuevas', MSI0, fs.tdcMsi, true), rowD('Moto · debes', s.moto, fs.moto, true), rowD('Total que tienes', hay, E.tienes, false, true), rowD('Total que debes', s.tdc + s.moto, E.debes, true, true)]);
+    const snapRows = (A, P) => {
+      const line = (k, a, b, debt, always) => { const d = b - a, same = Math.abs(d) < 0.5, good = debt ? d < 0 : d > 0; return (always || !same) ? { k, v: fmt0(b) + (same || !P ? '' : '  (' + (d > 0 ? '+' : '−') + fmt0(Math.abs(d)) + ')'), c: same || !P ? 'inherit' : (good ? OK : RED), op: same && P ? 0.55 : 1 } : null; };
+      const pa = P || A;
+      return [line('Cuánto hay', hayOf(pa.cu), hayOf(A.cu), false, true)].concat(CK.map((k) => line(k, pa.cu[k] || 0, A.cu[k] || 0, false, false)).filter((x) => x && P))
+        .concat([line('Tarjeta · saldo que debes', pa.tdc - pa.msi, A.tdc - A.msi, true, true), line('Tarjeta · compras a meses nuevas', pa.msi, A.msi, true, true), line('Crédito libre', LIMITE - pa.tdc, LIMITE - A.tdc, false, true), line('Moto · debes', pa.moto, A.moto, true, true)]);
+    };
+    const S0 = { cu: s.cuentas, tdc: s.tdc, msi: MSI0, moto: s.moto };
+    let prevS = S0; const smPasos = [{ t: 'Antes de empezar (hoy)', color: 'var(--mut)', rows: snapRows(S0, null), hasNota: false, nota: '' }];
+    steps.forEach((st, i) => { const x = E.r.res[i]; if (!x) return; if (!x.ok) { smPasos.push({ t: 'Paso ' + (i + 1) + ': ' + descStep(st), color: RED, rows: [], hasNota: true, nota: vacioStep(st) ? 'Falta llenar este paso.' : 'No se puede: ' + x.err + ' Se brinca y los siguientes siguen con lo de antes.' }); return; } smPasos.push({ t: 'Después del paso ' + (i + 1) + ': ' + descStep(st), color: TIPOS[st.tipo][2], rows: snapRows(x.after, prevS), hasNota: !!x.nota, nota: x.nota }); prevS = x.after; });
+    const signo = (v) => (v >= 0 ? '+' : '−') + fmt0(Math.abs(v));
+    const smKpis = [
+      { k: 'Te queda (cuánto hay)', v: fmt0(E.tienes), c: E.tienes < hay - 0.5 ? RED : E.tienes > hay + 0.5 ? OK : 'inherit', sub: 'hoy tienes ' + fmt0(hay) },
+      { k: 'Debes en total', v: fmt0(E.debes), c: E.debes < s.tdc + s.moto - 0.5 ? OK : E.debes > s.tdc + s.moto + 0.5 ? RED : 'inherit', sub: 'hoy ' + fmt0(s.tdc + s.moto) + (E.intereses > 0.5 ? ' · te cuesta ' + fmt0(E.intereses) + ' extra' : '') },
+      { k: 'Crédito libre', v: fmt0(E.libre), c: E.libre < LIMITE - s.tdc - 0.5 ? RED : E.libre > LIMITE - s.tdc + 0.5 ? OK : 'inherit', sub: 'de ' + fmt0(LIMITE) },
+      { k: 'Cada mes, por este plan', v: Math.abs(E.extraMes) < 0.5 ? '$0' : signo(E.extraMes), c: E.extraMes < -0.5 ? RED : E.extraMes > 0.5 ? OK : 'inherit', sub: E.nMeses ? 'durante ' + E.nMeses + (E.nMeses === 1 ? ' mes' : ' meses') : 'no deja pagos ni ingresos' }
+    ];
+    const mesName = (i) => { const d = new Date(TODAY.getFullYear(), TODAY.getMonth() + i + 1, 1); return MESL[d.getMonth()].replace(/^./, (x) => x.toUpperCase()) + (d.getMonth() === 0 || i === 0 ? ' ' + d.getFullYear() : ''); };
+    const mesesOf = (Ex, max) => { const out = []; Ex.meses.forEach((ev, i) => { if (!ev.length || out.length >= max) return; const net = ev.reduce((a, e) => a + e.n, 0); out.push({ mes: mesName(i), neto: signo(net), c: net < 0 ? RED : OK, ev: ev.slice(0, 3).concat(ev.length > 3 ? [{ s: '', c: 'inherit', t: 'y ' + (ev.length - 3) + ' más' }] : []) }); }); const rest = Ex.nMeses - out.length; if (rest > 0) out.push({ mes: 'Y ' + rest + (rest === 1 ? ' mes más' : ' meses más') + ' igual', neto: '', c: 'inherit', ev: [] }); return out; };
+    const smMeses = mesesOf(E, 5);
+    const smWarn = E.errs ? (E.errs === 1 ? 'Hay 1 paso en rojo que no se puede hacer.' : 'Hay ' + E.errs + ' pasos en rojo que no se pueden hacer.') + ' Ajústalo para poder aplicar.' : (E.vacios ? 'Completa o quita los pasos vacíos.' : '');
+    const estrById = (id) => s.estrategias.find((e) => e.id === id);
+    const mOf = (Ex) => ({ tienes: Ex.tienes, debes: Ex.debes, libre: Ex.libre, extraMes: Ex.extraMes, intereses: Ex.intereses, nMeses: Ex.nMeses });
+    const guardarEstr = () => {
+      if (!steps.length) { toastErr('Agrega al menos un paso.'); return; }
+      const nombre = (sm.nombre || '').trim() || autoName(steps), cur = sm.editId ? estrById(sm.editId) : null;
+      const rec = { id: cur && cur.estado === 'guardada' ? cur.id : Date.now(), nombre, steps: steps.map((x) => ({ ...x })), estado: 'guardada', creada: cur && cur.estado === 'guardada' ? cur.creada : TISO, m: mOf(E) };
+      const estrategias = cur && cur.estado === 'guardada' ? s.estrategias.map((e) => e.id === rec.id ? rec : e) : [...s.estrategias, rec];
+      act({ estrategias, sm: { steps: [], nombre: '', editId: null }, tab: 'estr' }, 'Estrategia guardada: ' + nombre);
+    };
+    const aplicarSteps = (stArr, nombre0, existing) => {
+      if (!stArr.length) { toastErr('Agrega al menos un paso.'); return; }
+      const Ex = evalEstr(stArr);
+      if (Ex.errs || Ex.vacios) { toastErr('No se puede aplicar: ' + (Ex.errs ? 'hay pasos que no se pueden hacer con lo que tienes hoy.' : 'hay pasos vacíos.')); return; }
+      const id = existing ? existing.id : Date.now(), nombre = (nombre0 || '').trim() || autoName(stArr);
+      let nid = s.nextEv; const items = [...s.items], movs = [];
+      const corte = TODAY.getDate() < 20 ? new Date(TODAY.getFullYear(), TODAY.getMonth(), 20) : new Date(TODAY.getFullYear(), TODAY.getMonth() + 1, 20);
+      const nextMonth = new Date(TODAY.getFullYear(), TODAY.getMonth() + 1, 1);
+      Ex.r.res.forEach((x, j) => {
+        const st = stArr[j], m = num(st.monto);
+        if (st.tipo === 'compra') {
+          const aM = !!x.extra.n; movs.push(mkMov({ tipo: 'gasto', monto: -x.extra.PF, concepto: 'Compra: ' + (st.que || 'compra') + (aM ? ' a ' + x.extra.n + ' meses' : ''), de: st.con, frente: 'Dinero', estrId: id }, x));
+          if (aM) items.push({ id: nid++, title: (st.que || 'Compra') + ' · mensualidad', frente: 'Dinero', ap: 'Cuentas', kind: 'repite', cada: 'mes', diasMes: '20', start: ISO(corte), durMode: 'tiempo', durN: String(x.extra.n), durU: 'meses', dinero: 'gasto', monto: Math.round(x.extra.mens * 100) / 100, paga: 'Tarjeta', medio: 'Física', msi: true, cuenta: true, estrId: id, nota: 'Compra a ' + x.extra.n + ' meses: ' + fmt0(x.extra.PF) + '. Cada mes se suma a tu pago de la tarjeta.' });
+        }
+        if (st.tipo === 'pago') movs.push(mkMov({ tipo: 'pago', monto: -m, concepto: 'Pago a ' + (st.a === 'Tarjeta' ? 'la tarjeta' : 'la moto'), de: st.con, a: st.a, estrId: id }, x));
+        if (st.tipo === 'mover') movs.push(mkMov({ tipo: 'mover', monto: m, concepto: st.de === 'Tarjeta' ? 'Pedí a la tarjeta' : 'Moví dinero', de: st.de, a: st.a, comision: st.de === 'Tarjeta' ? num(st.comision) : 0, tasa: st.de === 'Tarjeta' ? num(st.tasa) : 0, estrId: id }, x));
+        if (st.tipo === 'ingreso') { if (st.veces === 'Cada mes') items.push({ id: nid++, title: 'Ingreso: ' + (st.origen || 'mensual'), frente: 'Ingresos', kind: 'repite', cada: 'mes', diasMes: '1', start: ISO(nextMonth), durMode: 'tiempo', durN: String(x.extra.n), durU: 'meses', dinero: 'ingreso', monto: m, a: st.a, cuenta: true, estrId: id }); else movs.push(mkMov({ tipo: 'ingreso', monto: m, concepto: st.origen || 'Ingreso', origen: st.origen || 'Otro', a: st.a, estrId: id }, x)); }
+      });
+      const cambios = diffSt({ cu: s.cuentas, tdc: s.tdc, msi: MSI0, moto: s.moto }, { cu: Ex.r.st.cuentas, tdc: Ex.r.st.tdc, msi: Ex.r.st.tdcMsi, moto: Ex.r.st.moto });
+      const rec = { id, nombre, steps: stArr.map((x) => ({ ...x })), estado: 'aplicada', creada: existing ? existing.creada : TISO, aplicada: TISO, m: mOf(Ex), cambios, nMovs: movs.length, nItems: items.length - s.items.length, antes: { cuentas: s.cuentas, tdc: s.tdc, moto: s.moto, tdcMsi: MSI0 } };
+      const estrategias = existing ? s.estrategias.map((e) => e.id === id ? rec : e) : [...s.estrategias, rec];
+      act({ cuentas: Ex.r.st.cuentas, tdc: Ex.r.st.tdc, moto: Ex.r.st.moto, tdcMsi: Ex.r.st.tdcMsi, items, nextEv: nid, gastos: [...movs.reverse(), ...s.gastos], estrategias, estrActiva: id, tab: 'estr', sheet: null, sm: { steps: [], nombre: '', editId: null } },
+        'Estrategia aplicada: ' + nombre, { title: '¡Estrategia aplicada!', line: nombre + (rec.nItems ? ' · ' + rec.nItems + (rec.nItems === 1 ? ' cosa nueva' : ' cosas nuevas') + ' en tu calendario' : ''), color: 'var(--ac)' });
+    };
+    const aplicar = () => { const cur = sm.editId ? estrById(sm.editId) : null; aplicarSteps(steps, sm.nombre, cur && cur.estado === 'guardada' ? cur : null); };
+    const ajustarEstr = (e) => () => set({ tab: 'sim', sheet: null, sm: { steps: e.steps.map((x) => ({ ...x, id: Date.now() + Math.random() })), nombre: e.estado === 'guardada' ? e.nombre : e.nombre + ' (ajustada)', editId: e.estado === 'guardada' ? e.id : null } });
+    const canRevert = (e) => e.estado === 'aplicada' && s.estrActiva === e.id && s.gastos.slice(0, e.nMovs || 0).every((g) => g.estrId === e.id) && (s.gastos.length === (e.nMovs || 0) || s.gastos[e.nMovs || 0].estrId !== e.id);
+    const revertir = (e) => () => act({ cuentas: e.antes.cuentas, tdc: e.antes.tdc, moto: e.antes.moto, tdcMsi: e.antes.tdcMsi ?? MSI0, gastos: s.gastos.filter((g) => g.estrId !== e.id), items: s.items.map((x) => x.estrId === e.id ? { ...x, activo: false } : x), estrategias: s.estrategias.map((y) => y.id === e.id ? { ...y, estado: 'deshecha' } : y), estrActiva: null, sheet: null }, 'Regresaste a como estabas antes de: ' + e.nombre);
+    const toSim = (o) => () => set({ tab: 'sim', sheet: null, sm: { steps: [newStep('compra', o)], nombre: '', editId: null } });
+    const nuevaEstr = () => set({ tab: 'sim', sheet: null, sm: { steps: [], nombre: '', editId: null } });
+    const smEjemplo = () => setSm({ nombre: 'Ejemplo: dejar la tarjeta en ceros y la camilla a 12 meses', steps: [newStep('pago', { monto: String(Math.round(s.tdc * 100) / 100), a: 'Tarjeta', con: 'Dinero reunido' }), newStep('compra', { que: 'Camilla (precio de ejemplo)', precio: '9000', con: 'Tarjeta', forma: 'Meses sin intereses', meses: '12' })] });
+    const ESTADO = { guardada: 'Guardada', aplicada: 'Aplicada', deshecha: 'Deshecha (regresaste)', descartada: 'Descartada' };
+    const activaE = s.estrategias.find((e) => e.id === s.estrActiva && e.estado === 'aplicada');
+    const guardadasE = s.estrategias.filter((e) => e.estado === 'guardada').map((e) => ({ e, ev: evalEstr(e.steps) })).sort((a, b) => b.ev.tienes - a.ev.tienes);
+    const guardadas = guardadasE.map(({ e, ev }) => ({ nombre: e.nombre, sub: (ev.errs ? 'hoy ya no se puede completa · ' : '') + e.steps.length + (e.steps.length === 1 ? ' paso' : ' pasos') + (ev.intereses > 0.5 ? ' · intereses ' + fmt0(ev.intereses) : ''), tienes: fmt0(ev.tienes), debes: fmt0(ev.debes), extra: Math.abs(ev.extraMes) < 0.5 ? '$0' : signo(ev.extraMes), open: openRep('estr', e.id) }));
+    const histEstr = s.estrategias.filter((e) => e.estado !== 'guardada' && !(activaE && e.id === activaE.id)).slice().reverse().map((e) => ({ nombre: e.nombre, sub: ESTADO[e.estado] + ' · ' + fD(P0(e.aplicada || e.creada)), open: openRep('estr', e.id) }));
+    const activa = activaE ? { nombre: activaE.nombre, sub: 'Aplicada ' + whenTxt(P0(activaE.aplicada)) + ' · te dejó ' + fmt0(activaE.m.tienes) + ' y debes ' + fmt0(activaE.m.debes), open: openRep('estr', activaE.id) } : { nombre: '', sub: '', open: () => {} };
+    const estrTag = activaE ? 'en curso' : guardadas.length ? guardadas.length + (guardadas.length === 1 ? ' guardada' : ' guardadas') : 'sin estrategia';
+    const estrNombre = activaE ? activaE.nombre : guardadas.length ? 'Tienes ' + guardadas.length + (guardadas.length === 1 ? ' estrategia guardada' : ' estrategias guardadas') + ' para comparar' : 'Todavía no tienes una estrategia';
+    const estrSub = activaE ? 'Aplicada ' + whenTxt(P0(activaE.aplicada)) + ' · toca para ver qué cambió, compararla o ajustarla' : 'Arma una en el simulador: qué pagar primero, qué comprar y cómo. Guárdala, compárala con otras y aplica la mejor.';
+
+    // ---- programar ----
+    const pf = s.pf, pv = (k) => (e) => set({ pf: { ...pf, [k]: e.target.value } }), pset = (o) => set({ pf: { ...pf, ...o } });
+    const pfItem = { ...pf, dias: pf.dias, monto: num(pf.monto) };
+    const pfEnd = endOf(pfItem);
+    const pfOcc = pf.kind === 'periodo' ? [] : occ(pfItem, P0(pf.start), pfEnd || addD(P0(pf.start), 365));
+    const pfKinds = [['uno', 'Un día'], ['repite', 'Se repite'], ['periodo', 'Dura varios días']].map(([k, name]) => ({ name, on: pf.kind === k ? 'on' : '', pick: () => pset(k === 'periodo' && pf.kind !== 'periodo' ? { kind: k, durMode: 'tiempo', durN: '7', durU: 'días' } : k === 'repite' && pf.kind !== 'repite' ? { kind: k, durMode: 'tiempo', durN: '4', durU: 'meses' } : { kind: k }) }));
+    const pfFrentes = FRENTES.map((name) => ({ name, on: pf.frente === name ? 'on' : '', pick: () => pset({ frente: name }) }));
+    const pfDesde = [['hoy', 'Hoy'], ['manana', 'Mañana'], ['otra', 'Otra fecha']].map(([k, name]) => ({ name, on: pf.startMode === k ? 'on' : '', pick: () => { const st = k === 'hoy' ? TODAY : k === 'manana' ? addD(TODAY, 1) : P0(pf.start); pset({ startMode: k, start: ISO(st), dias: pf.dias && pf.dias.length ? pf.dias : [st.getDay()], diasMes: pf.diasMes || String(st.getDate()) }); } }));
+    const pfCadas = [['dia', 'Cada día'], ['semana', 'Cada semana'], ['quincena', 'Cada quincena'], ['mes', 'Cada mes'], ['anio', 'Cada año']].map(([k, name]) => ({ name, on: pf.cada === k ? 'on' : '', pick: () => pset({ cada: k }) }));
+    const pfDias = [1, 2, 3, 4, 5, 6, 0].map((x) => { const on = (pf.dias || []).includes(x); return { name: ['D', 'L', 'M', 'M', 'J', 'V', 'S'][x], aria: DN[x], on: on ? 'on' : '', pick: () => pset({ dias: on ? pf.dias.filter((y) => y !== x) : [...(pf.dias || []), x] }) }; });
+    const pfDurs = (pf.kind === 'repite' ? [['tiempo', 'Un tiempo'], ['hasta', 'Hasta una fecha'], ['sinfin', 'Sin fin']] : [['tiempo', 'Un tiempo'], ['hasta', 'Hasta una fecha']]).map(([k, name]) => ({ name, on: pf.durMode === k ? 'on' : '', pick: () => pset({ durMode: k, end: pf.end || ISO(addD(P0(pf.start), 30)) }) }));
+    const pfDineros = [['ninguno', 'No'], ['ingreso', 'Me pagan'], ['gasto', 'Pago yo']].map(([k, name]) => ({ name, on: pf.dinero === k ? 'on' : '', pick: () => pset({ dinero: k }) }));
+    const pfMoney = moneyTxt(pfItem);
+    const pfGuardar = () => {
+      if (!pf.title.trim()) { set({ toast: { id: Date.now(), msg: 'Escribe qué es antes de guardar', prev: {} } }); return; }
+      const it = { ...pf, title: pf.title.trim(), monto: num(pf.monto), id: pf.id ?? s.nextEv };
+      const items = pf.id != null ? s.items.map((x) => x.id === pf.id ? { ...x, ...it } : x) : [...s.items, it];
+      const st = P0(it.start);
+      act({ items, nextEv: pf.id != null ? s.nextEv : s.nextEv + 1, sheet: null, sel: ISO(nextOcc(it) || st), calY: st.getFullYear(), calM: st.getMonth() }, (pf.id != null ? 'Cambios guardados: ' : 'En el calendario: ') + it.title, null, it.id);
+    };
+
+    const pfSimular = () => { const st = P0(pf.start); set({ borrador: { ...pf, title: pf.title.trim() || 'Simulación' }, sheet: null, tab: 'cal', view: 'Mes', calY: st.getFullYear(), calM: st.getMonth(), sel: ISO(st) }); };
+    const borGuardar = () => { if (!s.borrador) return; const b = s.borrador, it = { ...b, title: (b.title || 'Simulación').trim(), monto: num(b.monto), id: b.id ?? s.nextEv }; const items = b.id != null ? s.items.map((x) => x.id === b.id ? { ...x, ...it } : x) : [...s.items, it]; act({ items, nextEv: b.id != null ? s.nextEv : s.nextEv + 1, borrador: null }, 'En el calendario: ' + it.title, null, it.id); };
+    const apGo = (it) => () => { if (it.frente === 'María') set(nav('maria')); else if (it.ap === 'Cuentas' || (it.frente === 'Dinero' && it.paga === 'Tarjeta')) set({ tab: 'cuentas', sheet: null }); else if (['Paty', 'Moto', 'Ingresos'].includes(it.frente)) set({ tab: 'sub', sheet: null, sub: { kind: 'ap', name: it.frente } }); else if (['Casa', 'EXACER', 'Personal'].includes(it.frente)) set({ tab: 'sub', sheet: null, sub: { kind: 'fr', name: it.frente } }); else set(nav('dinero')); };
+    const regDe = (it) => () => { if (it.pagoDeuda) openMf('pago', { deuda: it.pagoDeuda, monto: String(it.pagoDeuda === 'Moto' ? s.reciboMonto : Math.round(s.tdc * 100) / 100), de: it.pagoDeuda === 'Moto' ? 'Débito' : 'Dinero reunido' })(); else if (it.dinero === 'ingreso') openMf('ingreso', { monto: String(num(it.monto)), a: it.a || 'Débito', origen: it.frente === 'Ingresos' ? 'Clases' : 'Otro', concepto: it.title })(); else openMf('gasto', { monto: String(num(it.monto)), concepto: it.title, de: it.paga || 'Débito', medio: it.medio || 'Digital', frente: ['María', 'Paty', 'Moto', 'Casa', 'Personal'].includes(it.frente) ? it.frente : 'Personal' })(); };
+
+    // ---- ficha (detalle) ----
+    const NIVEL = { rojo: RED, naranja: WARN, gris: '#98A2B3', verde: OK };
+    const TRAM = (C.tramites || []).map((t) => ({ color: NIVEL[t.nivel] || '#98A2B3', name: t.name, next: t.next }));
+    let det = { kicker: '', title: '', tags: [], hasRule: false, rule: '', hasMoney: false, money: '', hasNext: false, next: '', ejemplo: false, actions: [], canDelete: false, resQ: '¿Cómo te fue?', canExtras: false, hasExtras: false, extras: [] };
+    let detIt = null, detD = null;
+    if (s.det && s.det.tram != null) {
+      const tr = TRAM[s.det.tram] || TRAM[0] || { name: 'Papeleo', next: '' };
+      det = { ...det, kicker: 'María · papeleo', title: tr.name, tags: ['Siguiente paso'], hasRule: true, rule: tr.next, resQ: '¿Cómo va?', actions: [{ name: 'Ponerle fecha', go: () => openProg({ title: tr.name + ': ' + tr.next.toLowerCase(), frente: 'María' }) }, { name: 'Ver expediente', go: () => set({ sheet: 'info', info: 'Expediente' }) }] };
+    } else if (s.det) {
+      detIt = s.items.find((x) => x.id === s.det.id);
+      if (detIt) {
+        detD = P0(s.det.iso);
+        const nx = occ(detIt, TODAY, addD(TODAY, 400)).slice(0, 4).map(fD).join(', ');
+        const isPer = detIt.kind === 'periodo';
+        det = { ...det, kicker: (detIt.ap ? detIt.frente + ' · ' + detIt.ap : detIt.frente), title: detIt.title,
+          tags: [whenTxt(detD) + (detIt.hora ? ' · ' + detIt.hora : ''), cdOf(detIt)].concat(detIt.nota ? [detIt.nota] : []),
+          hasRule: true, rule: ruleTxt(detIt), money: moneyTxt(detIt), hasMoney: !!moneyTxt(detIt), next: nx, hasNext: !isPer && detIt.kind !== 'uno' && !!nx, ejemplo: !!detIt.ejemplo, canExtras: true, hasExtras: (detIt.extras || []).length > 0, extras: (detIt.extras || []).map((x, i) => ({ t: x.nota || 'Fecha especial', sub: DN[P0(x.fecha).getDay()] + ' ' + fD(P0(x.fecha)) + ' · ' + (dd(TODAY, P0(x.fecha)) >= 0 ? 'faltan ' + dd(TODAY, P0(x.fecha)) + ' días' : 'ya pasó'), quitar: () => act({ items: s.items.map((y) => y.id === detIt.id ? { ...y, extras: (y.extras || []).filter((_, j) => j !== i) } : y) }, 'Fecha especial quitada', null, detIt.id) })), canDelete: !detIt.urg && detIt.activo !== false,
+          resQ: isPer ? '¿Cómo va?' : '¿Cómo te fue?',
+          actions: [
+            { name: 'Editar', go: () => set({ sheet: 'prog', pf: { ...PF0(), ...detIt, startMode: 'otra', monto: detIt.monto ? String(detIt.monto) : '', dias: detIt.dias || [P0(detIt.start).getDay()] } }) },
+            { name: 'Ver en el tiempo', go: () => set({ sheet: null, tab: 'cal', view: 'Línea', calY: detD.getFullYear(), calM: detD.getMonth() }) }
+            , { name: 'Ir a su apartado', go: apGo(detIt) }
+          ].concat(moneyTxt(detIt) || detIt.pagoDeuda ? [{ name: detIt.dinero === 'ingreso' ? 'Registrar que llegó' : 'Registrar el pago', go: regDe(detIt) }] : [])
+        };
+      }
+    }
+    const resOpts = ['Hecho', 'No se pudo', 'Regresar otro día'].map((name) => ({ name, on: s.res === name ? 'on' : '', pick: () => set({ res: name }) }));
+    const guardarDet = () => {
+      const patch = { sheet: null };
+      let msg = 'Ficha guardada', cele = null;
+      if (detIt && s.res === 'Hecho') { patch.done = { ...s.done, [doneKey(detIt, detD)]: true }; msg = 'Marcado como hecho: ' + detIt.title; const pg = detIt.dinero === 'gasto' && num(detIt.monto) > 0; cele = { title: pg ? '¡Pagado!' : '¡Hecho!', line: detIt.title + (pg ? ' · ' + fmt0(num(detIt.monto)) : ''), color: pg ? '#079455' : 'var(--ac)' }; }
+      if (s.res === 'Regresar otro día' && s.resDate) { const base = detIt ? detIt.title : (TRAM[s.det.tram] || {}).name; patch.items = [...s.items, { id: s.nextEv, title: base + ' (regreso)', frente: detIt ? detIt.frente : 'María', kind: 'uno', start: s.resDate, cuenta: true }]; patch.nextEv = s.nextEv + 1; msg = 'Regreso agregado al calendario: ' + fD(P0(s.resDate)); }
+      act(patch, msg, cele, detIt ? detIt.id : null);
+    };
+    const ex = { fecha: '', nota: '', ...(s.ex || {}) };
+    const exAgregar = () => { if (!detIt) return; if (!ex.fecha) { toastErr('Elige la fecha.'); return; } const nota = ex.nota.trim() || 'Fecha especial'; act({ items: s.items.map((x) => x.id === detIt.id ? { ...x, extras: [...(x.extras || []), { fecha: ex.fecha, nota }].sort((a, b) => a.fecha < b.fecha ? -1 : 1) } : x), ex: { fecha: '', nota: '' } }, 'Fecha especial agregada: ' + nota + ', ' + fD(P0(ex.fecha)), null, detIt.id); };
+    const borrarDet = () => { if (!detIt) return; act({ items: s.items.map((x) => x.id === detIt.id ? { ...x, activo: false } : x), sheet: null }, 'Pausado: ' + detIt.title + '. Lo vuelves a poner en Calendario › Qué se ve.'); };
+
+    // ---- anotar ----
+    const an = s.an;
+    const anTipos = ['Salida o cita', 'Pendiente', 'Trámite', 'Compra', 'Gasto', 'Nota'].map((name) => ({ name, on: an.tipo === name ? 'on' : '', pick: () => name === 'Gasto' ? set({ sheet: 'mf', files: [], mf: { ...MF0, tipo: 'gasto', concepto: an.text } }) : set({ an: { ...an, tipo: name } }) }));
+    const anFrentes = ['María', 'Dinero', 'Paty', 'Moto', 'Casa', 'EXACER', 'Personal'].map((name) => ({ name, on: an.frente === name ? 'on' : '', pick: () => set({ an: { ...an, frente: an.frente === name ? null : name } }) }));
+    const anTraslados = ['Moto', 'Tren', 'Uber', 'Ambulancia'].map((name) => ({ name, on: an.traslado === name ? 'on' : '', pick: () => set({ an: { ...an, traslado: an.traslado === name ? null : name } }) }));
+    const anGuardar = () => { if (!an.text.trim() && !s.files.length) { set({ sheet: null }); return; } act({ bandeja: [{ id: Date.now(), text: an.text.trim() || 'Adjunto: ' + s.files.join(', '), tipo: an.tipo, frente: an.frente, traslado: an.traslado, files: s.files }, ...s.bandeja], an: { text: '', tipo: 'Salida o cita', frente: null, traslado: null }, files: [], sheet: null }, 'Anotado' + (an.frente ? ' en ' + an.frente : '') + '. Lo ves en Inicio.'); };
+    const anFecha = () => { set({ sheet: 'prog', an: { text: '', tipo: 'Salida o cita', frente: null, traslado: null }, pf: { ...PF0(), title: an.text.trim(), frente: an.frente || 'María' } }); };
+    const bandeja = s.bandeja.map((b) => ({ text: b.text, meta: b.tipo + (b.frente ? ' · ' + b.frente : ' · sin frente') + (b.traslado ? ' · en ' + b.traslado.toLowerCase() : '') + (b.files && b.files.length ? ' · ' + b.files.length + ' adjunto' : ''),
+      fecha: () => set({ sheet: 'prog', bandeja: s.bandeja.filter((x) => x.id !== b.id), pf: { ...PF0(), title: b.text, frente: b.frente || 'María' } }),
+      listo: () => act({ bandeja: s.bandeja.filter((x) => x.id !== b.id) }, 'Quitado de Anotado') }));
+
+    // ---- apartados de dinero y frentes (pantalla "sub") ----
+    const upOf = (pred, k) => { const out = []; ACT.filter(pred).forEach((it) => { const d = it.kind === 'periodo' ? (endOf(it) >= TODAY ? (P0(it.start) > TODAY ? P0(it.start) : TODAY) : null) : nextOcc(it); if (d) out.push(rowOf(it, d)); }); return out.sort((a, b) => a.d - b.d).slice(0, k || 5); };
+    const cumple = ACT.find((x) => x.id === IDS.cumple), corte = ACT.find((x) => x.id === IDS.corte), renta = ACT.find((x) => x.id === IDS.renta), cancelaSeg = s.items.find((x) => x.id === IDS.cancelaSeg);
+    const ingresosProg = moneyItems.filter((it) => it.dinero === 'ingreso');
+    const goSub = (kind, name) => () => set({ tab: 'sub', sheet: null, sub: { kind, name } });
+    const restoreIt = (it) => () => act({ items: s.items.map((x) => x.id === it.id ? { ...x, activo: true } : x) }, 'De vuelta en el calendario: ' + it.title, null, it.id);
+    const gastadoEn = (fr) => s.gastos.filter((g) => g.tipo === 'gasto' && g.frente === fr).reduce((a, g) => a + Math.abs(g.monto), 0);
+    const goIt0 = (id) => { const it = s.items.find((x) => x.id === id); return it ? openDet(it, nextOcc(it) || P0(it.start)) : null; };
+    const RW = (k, v, go) => ({ k, v, go: go || (() => {}), chev: go ? '›' : '' });
+    const PRESET_CLASES = { title: 'Clases', frente: 'Ingresos', kind: 'repite', cada: 'semana', dias: [4], durMode: 'tiempo', durN: '4', durU: 'meses', dinero: 'ingreso', a: 'Débito' };
+    const SUBS = {
+      'Paty': { pred: (it) => it.frente === 'Paty', color: COLORS.Paty, q: C.paty.q, big: cumple ? 'Cumpleaños: ' + cdOf(cumple) : 'Manutención', bigSub: C.paty.bigSub,
+        rows: [RW('Manutención', C.paty.manut, ACT.find((x) => x.id === IDS.manut) ? openDet(ACT.find((x) => x.id === IDS.manut), null) : null), RW('Días', C.paty.dias), RW('Gastado en Paty (registrado)', fmt0(gastadoEn('Paty')), () => set({ tab: 'movs', sheet: null, movFilt: 'Salidas' }))],
+        actions: [{ name: 'Planear el cumpleaños', cls: 'btn', go: toSim({ que: 'Regalo de cumpleaños', forma: 'Contado', con: 'Débito' }) }, { name: '− Gasto para Paty', cls: 'btn2', go: openMf('gasto', { frente: 'Paty' }) }] },
+      'Moto': { pred: (it) => it.frente === 'Moto', color: COLORS.Moto, q: 'Lo que debes de la moto', big: fmt(s.moto), bigSub: 'Recibos pagados: ' + s.recibo + ' de ' + C.motoTotal + ' · cada uno ' + fmt(s.reciboMonto) + ' · termina el ' + C.motoFin,
+        rows: [RW('Recibos pagados', s.recibo + ' de ' + C.motoTotal, openRep('recibos')), RW('Por quincena', fmt(s.reciboMonto) + ' · editable', openMf('pago', { deuda: 'Moto', de: 'Débito', quinc: true })), RW('Seguro', 'pagado con la tarjeta, a meses', goIt0(IDS.seguro)), RW('Cancelar la renovación', cancelaSeg ? cdOf(cancelaSeg) : 'por programar', goIt0(IDS.cancelaSeg)), RW('Tasa', C.motoTasa)].concat(C.motoPendiente ? [RW('Pendiente', C.motoPendiente)] : []),
+        actions: [{ name: 'Pagar recibo ' + (s.recibo + 1), cls: 'btn', go: openMf('pago', { deuda: 'Moto', de: 'Débito' }) }, { name: 'Historial de recibos', cls: 'btn2', go: openRep('recibos') }],
+        note: C.motoNota },
+      'Ingresos': { pred: (it) => it.frente === 'Ingresos', color: COLORS.Ingresos, q: 'Lo que entra', big: ingresosProg.length ? '+' + fmt0(entra30) + ' en 30 días' : 'Sin ingreso fijo', bigSub: ingresosProg.length ? 'según lo que programaste' : 'Programa tus clases o registra lo que te llegue',
+        rows: ingresosProg.map((it) => RW(it.title, ruleTxt(it).split(' · ')[0] + ' · ' + fmt0(num(it.monto)) + ' c/u → ' + (it.a || 'Débito'), openDet(it, nextOcc(it)))).concat([RW('Registrado', '+' + fmt0(s.gastos.filter((g) => g.tipo === 'ingreso').reduce((a, g) => a + g.monto, 0)), () => set({ tab: 'movs', sheet: null, movFilt: 'Entradas' }))]),
+        actions: [{ name: '+ Registrar ingreso', cls: 'btn', go: openMf('ingreso') }, { name: 'Programar un ingreso', cls: 'btn2', go: () => openProg({ title: '', frente: 'Ingresos', kind: 'repite', cada: 'mes', dinero: 'ingreso', a: 'Débito', durMode: 'sinfin' }) }, { name: 'Programar clases', cls: 'btn2', go: () => openProg(PRESET_CLASES) }],
+        note: 'Lo que programes aquí aparece en el calendario, en "Próximos 30 días" y en lo que pasa cada mes.' },
+      'Casa': { pred: (it) => it.frente === 'Casa', color: COLORS.Casa, q: 'Lo que toca en la casa', big: renta ? 'Renta: ' + cdOf(renta) : 'Renta', bigSub: C.casa.bigSub,
+        rows: (C.casa.rows || []).map(([k, v]) => RW(k, v)),
+        actions: [{ name: 'Programar algo de la casa', cls: 'btn', go: () => openProg({ frente: 'Casa' }) }] },
+      'EXACER': { pred: (it) => it.frente === 'EXACER', color: COLORS.EXACER, q: 'Cómo va', big: 'Por armar', bigSub: 'Lo armamos cuando revisemos tu repositorio de EXACER',
+        rows: [], actions: [{ name: 'Programar algo de EXACER', cls: 'btn2', go: () => openProg({ frente: 'EXACER' }) }], note: 'Aquí irá el simulador de alumnos (inscripción, pronto pago, bajas).' },
+      'Personal': { pred: (it) => it.frente === 'Personal', color: COLORS.Personal, q: 'Lo tuyo', big: C.personal.big, bigSub: 'Hábitos y cosas personales',
+        rows: [], actions: [{ name: 'Programar algo personal', cls: 'btn2', go: () => openProg({ frente: 'Personal' }) }] }
+    };
+    const sbRaw = s.sub ? SUBS[s.sub.name] : null;
+    const SBGL = { 'Moto': gl.moto, 'Ingresos': gl.hay }, SBBAR = { 'Moto': (s.recibo / (C.motoTotal || 1) * 100) + '%' };
+    const sb = sbRaw ? (() => {
+      const up = upOf(sbRaw.pred), arch = s.items.filter((it) => it.activo === false && sbRaw.pred(it)).map((it) => ({ title: it.title, sub: ruleTxt(it).split(' · ')[0] + ' · pausado', color: colorOf(it), restore: restoreIt(it) }));
+      return { ...sbRaw, up, arch, hasArch: arch.length > 0, gl: SBGL[s.sub.name] || '', hasBar: !!SBBAR[s.sub.name], bar: SBBAR[s.sub.name] || '0%', title: s.sub.name, kicker: s.sub.kind === 'ap' ? 'Dinero' : 'Frente', back: s.sub.kind === 'ap' ? 'Dinero' : 'Frentes', goBack: () => set(nav(s.sub.kind === 'ap' ? 'dinero' : 'frentes')), hasRows: sbRaw.rows.length > 0, hasUp: up.length > 0, noUp: up.length === 0, hasNote: !!sbRaw.note, note: sbRaw.note || '' };
+    })() : { rows: [], actions: [], up: [], arch: [] };
+    const apartados = [
+      { name: 'Cuentas', gl: gl.tdc || gl.hay, color: COLORS.Dinero, status: 'débito ' + fmt0(s.cuentas['Débito']) + ' · crédito: ' + debeTxt(s.tdc).replace(/\.\d\d$/, ''), open: goCuentas },
+      { name: 'Moto', gl: gl.moto, color: COLORS.Moto, status: 'recibo ' + (s.recibo + 1) + ' de ' + C.motoTotal + ' · ' + fmt0(s.moto), open: goSub('ap', 'Moto') },
+      { name: 'Paty', gl: '', color: COLORS.Paty, status: cumple ? 'cumpleaños: ' + cdOf(cumple) : 'manutención', open: goSub('ap', 'Paty') },
+      { name: 'Ingresos', gl: gl.hay, color: COLORS.Ingresos, status: ingresosProg.length ? ingresosProg.length + ' programado' + (ingresosProg.length > 1 ? 's' : '') : 'sin ingreso fijo', open: goSub('ap', 'Ingresos') }
+    ];
+
+    // ---- María ----
+    const mariaUp = upOf((it) => it.frente === 'María' && !it.urg, 1)[0];
+    const mariaNext = mariaUp ? 'Lo siguiente: ' + mariaUp.title.replace(/ \(ejemplo\)/, '') + ', ' + mariaUp.right : 'Sin citas programadas';
+    const INFO = C.info || {};
+    const mariaSecs = [{ name: 'Citas', go: () => { const f = {}; FRENTES.forEach((x) => { f[x] = x === 'María'; }); set({ tab: 'cal', view: 'Mes', filt: f }); } }].concat(Object.keys(INFO).map((k) => ({ name: k, go: () => set({ sheet: 'info', info: k }) })));
+    const progAmbulancia = () => openProg({ title: 'Espera de ambulancia', frente: 'María', kind: 'periodo', durMode: 'tiempo', durN: '7', durU: 'días', cuenta: true, startMode: 'hoy' });
+
+    const NI0 = { id: null, name: '', tipo: 'Higiene', qty: '', uso: '', unidad: 'piezas', obs: '' };
+    const ni = { ...NI0, ...s.ni }, nv = (k) => (e) => set({ ni: { ...ni, [k]: e.target.value } });
+    const INV_TIPOS = ['Higiene', 'Medicamento', 'Curación', 'Alimentación', 'Otro'];
+    const niTipos = INV_TIPOS.map((name) => ({ name, on: ni.tipo === name ? 'on' : '', pick: () => set({ ni: { ...ni, tipo: name } }) }));
+    const guardarInsumo = () => {
+      if (!ni.name.trim()) return;
+      const data = { name: ni.name.trim(), tipo: ni.tipo, qty: num(ni.qty), uso: num(ni.uso), unidad: ni.unidad, obs: ni.obs };
+      if (ni.id != null) act({ inv: s.inv.map((x) => x.id === ni.id ? { ...x, ...data } : x), ni: NI0, sheet: null }, 'Cambios guardados: ' + data.name);
+      else act({ inv: [...s.inv, { id: s.nextId, ...data, ped: false }], nextId: s.nextId + 1, ni: NI0, sheet: null, tab: 'anaquel' }, data.name + ' agregado al anaquel');
+    };
+    const quitarInsumo = () => { if (ni.id == null) return; act({ inv: s.inv.map((x) => x.id === ni.id ? { ...x, activo: false, ped: false } : x), ni: NI0, sheet: null }, 'Quitado del anaquel: ' + ni.name + '. Abajo puedes volver a ponerlo.'); };
+    const invArch = s.inv.filter((a) => a.activo === false).map((a) => ({ name: a.name, tipo: a.tipo, restore: () => act({ inv: s.inv.map((x) => x.id === a.id ? { ...x, activo: true } : x) }, 'De vuelta en el anaquel: ' + a.name) }));
+    const estOf = (a) => a.d <= 3 ? 'Urgente' : a.d <= 10 ? 'Pronto' : 'Bien';
+    const invTipoSel = s.invTipo || 'Todos', invEstSel = s.invEst || null;
+    const invShown = invSorted.filter((a) => (invTipoSel === 'Todos' || a.tipo === invTipoSel) && (!invEstSel || estOf(a) === invEstSel));
+    const invGroups = INV_TIPOS.map((tp) => { const items = invShown.filter((a) => a.tipo === tp); return { name: tp, count: items.length, items }; }).filter((g) => g.items.length);
+    const EST = [['Urgente', RED, 'rgba(217,45,32,.08)'], ['Pronto', WARN, 'rgba(181,71,8,.08)'], ['Bien', OK, 'rgba(6,118,71,.08)']];
+    const invEstados = EST.map(([name, color, bgc]) => { const on = invEstSel === name; return { name: name === 'Urgente' ? 'Urgente (3 días o menos)' : name === 'Pronto' ? 'Pronto (10 días)' : 'Bien', n: invC.filter((a) => estOf(a) === name).length, color, aria: on ? 'true' : 'false', bd: on ? color : 'transparent', bg: on ? bgc : 'var(--sf2)', pick: () => set({ invEst: on ? null : name }) }; });
+    const invTipos = ['Todos'].concat(INV_TIPOS).map((name) => ({ name, on: invTipoSel === name ? 'on' : '', pick: () => set({ invTipo: name }) }));
+    const primero = invSorted[0] || null;
+    const anaqBackTab = s.anaqBack || 'maria';
+    const ANB = { inicio: 'Inicio', maria: 'María', dinero: 'Dinero', cal: 'Calendario', frentes: 'Frentes' };
+
+    // ---- buscar ----
+    const norm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const qn = norm(s.q).trim();
+    const qRes = [];
+    if (qn) {
+      ACT.forEach((it) => { if (norm(it.title + ' ' + it.frente + ' ' + (it.nota || '')).includes(qn)) qRes.push({ name: it.title, sub: 'Calendario · ' + it.frente + ' · ' + cdOf(it), go: openDet(it, null) }); });
+      s.inv.forEach((a) => { if (norm(a.name + ' ' + a.tipo).includes(qn)) qRes.push({ name: a.name, sub: 'Anaquel · quedan ' + a.qty + ' ' + a.unidad, go: () => set(nav('anaquel')) }); });
+      TRAM.forEach((tr, i) => { if (norm(tr.name + ' ' + tr.next).includes(qn)) qRes.push({ name: tr.name, sub: 'Papeleo de María · ' + tr.next, go: openTram(i) }); });
+      Object.keys(SUBS).forEach((k) => { if (norm(k).includes(qn)) qRes.push({ name: k, sub: ['Paty', 'Moto', 'Ingresos'].includes(k) ? 'Apartado de Dinero' : 'Frente', go: goSub(['Paty', 'Moto', 'Ingresos'].includes(k) ? 'ap' : 'fr', k) }); });
+      ['Cuentas', 'Tarjetas', 'Dinero guardado', 'Estrategias', 'Simulador'].forEach((k) => { if (norm(k).includes(qn)) qRes.push({ name: k, sub: 'Dinero', go: k === 'Estrategias' || k === 'Simulador' ? () => set(nav('estr')) : goCuentas }); });
+      s.gastos.forEach((g) => { if (norm(g.concepto + ' ' + (g.frente || '') + ' ' + (g.origen || '')).includes(qn)) qRes.push({ name: g.concepto, sub: 'Movimiento · ' + fmt(Math.abs(g.monto)) + ' · ' + whenOf(g), go: openRep('mov', g.id) }); });
+    }
+
+    // ---- hojas de lista ----
+    let sheetTitle = '', sheetHint = '', sheetItems = [];
+    if (s.sheet === 'filt') {
+      sheetTitle = 'Qué se ve'; sheetHint = 'Arriba, frentes completos: tócalos para mostrarlos u ocultarlos (no se borra nada). Abajo, cada cosa del calendario: tócala para pausarla o volver a ponerla.';
+      sheetItems = FRENTES.map((name) => ({ name, sub: { 'María': 'citas, trámites, ambulancia', 'Dinero': 'tarjeta, suscripciones', 'Paty': 'manutención, cumpleaños', 'Moto': 'recibos, seguro', 'Ingresos': 'clases y pagos que entran', 'Casa': 'renta, gas, luz', 'EXACER': 'tu proyecto', 'Personal': 'lo tuyo' }[name], color: COLORS[name], mark: s.filt[name] === false ? '' : '✓', pick: () => set({ filt: { ...s.filt, [name]: s.filt[name] === false } }) }));
+      sheetItems.push({ name: 'Mostrar todos los frentes', sub: 'quita los filtros', color: 'transparent', mark: '', pick: () => set({ filt: {} }) });
+      sheetItems.push({ name: 'Cada cosa del calendario', sub: s.items.length + ' en total · ' + nPaus + (nPaus === 1 ? ' pausada' : ' pausadas'), color: 'transparent', mark: '', pick: () => {} });
+      s.items.forEach((it) => { const p = it.activo === false; sheetItems.push({ name: it.title, sub: it.frente + (p ? ' · pausado: toca para volver a ponerlo' : ' · activo: toca para pausarlo'), color: p ? 'transparent' : colorOf(it), mark: p ? '⏸' : '✓', pick: () => act({ items: s.items.map((x) => x.id === it.id ? { ...x, activo: p } : x) }, (p ? 'De vuelta en el calendario: ' : 'Pausado: ') + it.title, null, it.id) }); });
+    }
+    if (s.sheet === 'custom') {
+      sheetTitle = 'Personalizar'; sheetHint = 'Qué ver en Inicio y cómo se ve la app.';
+      const c = s.cards, tg = (k) => () => set({ cards: { ...c, [k]: !c[k] } }), A = 'var(--ac)';
+      sheetItems = [
+        { name: 'Lo urgente', sub: 'tarjeta grande arriba', mark: c.urgente ? '✓' : '', pick: tg('urgente'), color: A },
+        { name: 'Próximos 7 días', sub: 'el pedazo de calendario', mark: c.semana ? '✓' : '', pick: tg('semana'), color: A },
+        { name: 'Cuenta regresiva', sub: 'faltan N días', mark: c.cuenta ? '✓' : '', pick: tg('cuenta'), color: A },
+        { name: 'María en breve', sub: 'cómo va y lo siguiente', mark: c.maria ? '✓' : '', pick: tg('maria'), color: A },
+        { name: 'Dinero en breve', sub: 'cuánto hay y cuánto pagas', mark: c.dinero ? '✓' : '', pick: tg('dinero'), color: A },
+        { name: 'Texto grande', sub: 'todo más grande y fácil de tocar', mark: s.grande ? '✓' : '', pick: () => set({ grande: !s.grande }), color: 'transparent' },
+        { name: 'Tema: ' + tema, sub: 'toca para cambiar a ' + (dark ? 'claro' : 'oscuro'), mark: '', pick: () => set({ temaLocal: dark ? 'Claro' : 'Oscuro' }), color: 'transparent' },
+        { name: 'Color: ' + acento, sub: 'toca para probar otro', mark: '', pick: () => { const o = ['Índigo', 'Verde', 'Coral', 'Grafito']; set({ acentoLocal: o[(o.indexOf(acento) + 1) % 4] }); }, color: 'transparent' },
+        { name: 'Historial de cambios', sub: 'cada cambio guarda un respaldo; puedes volver atrás', mark: '›', pick: () => { set({ sheet: 'hist' }); if (this.props.cargarRespaldos) this.props.cargarRespaldos(); }, color: 'transparent' },
+        { name: 'Guardar mis datos en un archivo', sub: 'para guardarlo en Drive, WhatsApp o tu correo', mark: '↓', pick: () => this.props.exportar && this.props.exportar(), color: 'transparent' },
+        { name: 'Cargar un archivo de datos', sub: 'tus datos iniciales o un respaldo; antes se guarda lo de ahora', mark: '↑', pick: () => this.props.importar && this.props.importar(), color: 'transparent' },
+        { name: 'Versión de la app', sub: (this.props.version || '') + ' · los datos viven solo en este teléfono', mark: '', pick: () => {}, color: 'transparent' }
+      ];
+    }
+    if (s.sheet === 'hist') {
+      const fT = (iso) => { const d = new Date(iso); const dia = new Date(d.getFullYear(), d.getMonth(), d.getDate()); return (ISO(dia) === TISO ? 'hoy' : fD(dia)) + ' a las ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+      const rs = s.resp || [];
+      sheetTitle = 'Historial de cambios'; sheetHint = 'Antes de cada cambio se guarda un respaldo en este teléfono (los últimos 80). Toca uno para regresar a como estaba justo antes de ese cambio; lo de ahora también queda guardado.' + (rs.length ? ' Último respaldo: ' + fT(rs[0].t) + '.' : ' Todavía no hay cambios.');
+      sheetItems = rs.map((r) => ({ name: r.msg, sub: 'regresar a antes de esto · ' + fT(r.t), mark: '↺', pick: () => this.props.restaurar && this.props.restaurar(r.id, r.msg), color: 'var(--ac)' }));
+    }
+    if (s.sheet === 'info') {
+      sheetTitle = s.info; sheetHint = 'Qué va a tener este apartado. Se llena en una de las siguientes fases.';
+      sheetItems = (INFO[s.info] || []).map((x) => ({ name: x, sub: '', mark: '', pick: () => {}, color: COLORS['María'] }));
+    }
+    const addFiles = (e) => { const fl = Array.from((e.target && e.target.files) || []).map((f) => f.name); if (fl.length) set({ files: [...s.files, ...fl] }); };
+
+    // ---- reportes (hoja "rep") ----
+    const R = (k, v, o) => ({ k, v: v == null ? '' : v, sub: '', c: 'inherit', dot: 'transparent', go: () => {}, chev: '', ...(o || {}) });
+    const SEC = (name, rows, o) => ({ name, rows, total: '', c: 'inherit', ...(o || {}) });
+    const itemById = (id) => s.items.find((x) => x.id === id);
+    const goIt = (id) => { const it = itemById(id); return it ? openDet(it, nextOcc(it) || P0(it.start)) : () => {}; };
+    let rep = { kicker: '', title: '', hasBig: false, big: '', bigC: 'inherit', sub: '', secs: [], notes: [], actions: [] };
+    const RK = s.sheet === 'rep' && s.rep ? s.rep.kind : null;
+    const tdcSec = () => {
+      const msi = ACT.filter((it) => it.msi || (it.paga === 'Tarjeta' && it.kind === 'periodo'));
+      const pedidos = s.gastos.filter((g) => g.tipo === 'mover' && g.de === 'Tarjeta');
+      return [
+        SEC('Tarjeta de crédito', [
+          R(s.tdc < -0.005 ? 'Saldo a favor' : 'Lo que debes', fmt(Math.abs(s.tdc)), { c: s.tdc > 0.005 ? WARN : OK, dot: COLORS.Dinero, go: goCuenta('Tarjeta'), chev: '›' }),
+          R('Límite', fmt(LIMITE)), R('Libre para usar', fmt(LIMITE - s.tdc)),
+          R('Compras a meses nuevas', fmt(MSI0), { sub: MSI0 > 0.005 ? 'se cobran solas mes con mes' : 'ninguna todavía' }),
+          R('Corte', C.corteTxt, { sub: itemById(IDS.corte) ? cdOf(itemById(IDS.corte)) : '', go: goIt(IDS.corte), chev: '›' }),
+          R('Fecha límite de pago', C.pagoTxt, { go: goIt(IDS.pagoTdc), chev: '›' }),
+          R('Anualidad', C.anualidad, { sub: C.anualidadSub }),
+          R('Si pagas tarde', C.tardio, { sub: C.tardioSub })
+        ]),
+        SEC('Compras a meses en la tarjeta', (C.seguroTxt ? [R('Seguro de la moto', 'ya contado', { sub: C.seguroTxt, dot: COLORS.Moto, go: goIt(IDS.seguro), chev: '›' })] : []).concat(itemById(IDS.renov) ? [R('Renovación del seguro', cdOf(itemById(IDS.renov)), { sub: 'se cobra sola en la tarjeta si no la cancelas', c: WARN, dot: COLORS.Moto, go: goIt(IDS.renov), chev: '›' })] : []).concat(msi.filter((it) => it.id !== IDS.seguro).map((it) => R(it.title, fmt(num(it.monto)) + '/mes', { sub: cdOf(it) + ' · ' + ruleTxt(it).split(' · ').slice(-1)[0], dot: colorOf(it), go: openDet(it, nextOcc(it)), chev: '›' })))),
+        SEC('Lo que le has pedido a la tarjeta', pedidos.length ? pedidos.map((g) => R(fmt(g.monto) + ' a ' + g.a, g.comision ? '+' + fmt(g.comision) : 'sin comisión', { sub: whenOf(g) + (g.tasa ? ' · interés ' + g.tasa + '% anual' : ' · interés sin anotar'), c: WARN, go: openRep('mov', g.id), chev: '›' })) : [R('Nada todavía', '', { sub: 'Cuando le pidas, aquí verás la comisión y el interés de cada vez' })])
+      ];
+    };
+    if (RK === 'hay') {
+      const rows = [], ini = s.inicial || { fecha: TISO, cuentas: s.cuentas };
+      rows.push(R('Así empezaste', fmt(hayOf(ini.cuentas)), { sub: 'cuando empezaste a usar la app · ' + fD(P0(ini.fecha)), dot: 'var(--mut)' }));
+      s.gastos.slice().reverse().forEach((g) => { const d = (g.ef || []).filter((e) => HAYK.includes(e.k)).reduce((a, e) => a + e.b - e.a, 0); if (Math.abs(d) < 0.005) return; rows.push(R(g.concepto, (d > 0 ? '+' : '−') + fmt(Math.abs(d)), { sub: movView(g).meta, c: d > 0 ? OK : RED, dot: d > 0 ? OK : RED, go: openRep('mov', g.id), chev: '›' })); });
+      rows.push(R('Hoy tienes', fmt(hay), { c: 'var(--ac)', dot: 'var(--ac)' }));
+      rep = { ...rep, kicker: 'Dinero · reporte', title: 'Cuánto hay', hasBig: true, big: fmt(hay), sub: 'Débito + efectivo + dinero reunido + dinero de María. El dinero guardado va aparte.',
+        secs: [SEC('Dónde está', HAYK.map((k) => R(k, fmt(s.cuentas[k] || 0), { dot: 'var(--ac)', go: goCuenta(k), chev: '›' })).concat([R('Dinero guardado', fmt(s.cuentas['Dinero guardado'] || 0), { sub: 'aparte, no se suma', c: 'var(--mut)', go: goCuenta('Dinero guardado'), chev: '›' })])), SEC('De dónde viene cada centavo', rows)],
+        notes: s.gastos.length ? ['Cada renglón es un movimiento que cambió lo que tienes. Los pasos entre tus cuentas no aparecen porque no cambian el total.'] : ['Todavía no registras movimientos: tienes lo mismo con lo que empezaste.'] };
+    }
+    if (RK === '30') {
+      const sec = (pred, sign, c) => occList(TODAY, T30, pred).map((o) => R(o.it.title, sign + fmt(num(o.it.monto)), { sub: whenTxt(o.d) + (o.it.dinero === 'ingreso' ? ' · llega a ' + (o.it.a || 'Débito') : o.it.paga ? ' · con ' + ctaName(o.it.paga).toLowerCase() : ' · falta decir con qué se paga'), c, dot: colorOf(o.it), go: openDet(o.it, o.d), chev: '›' }));
+      const qued = hay - sale30 + entra30;
+      rep = { ...rep, kicker: 'Dinero · reporte', title: 'Próximos 30 días', hasBig: true, big: fmt0(qued), bigC: qued < 0 ? RED : 'inherit', sub: 'Lo que tendrías el ' + fD(T30) + ' si pasa todo lo programado. Hoy tienes ' + fmt0(hay) + '.',
+        secs: [SEC('Lo que vas a pagar', sec(esPagoSale, '−', RED), { total: '−' + fmt0(sale30), c: RED }), SEC('Lo que vas a recibir', sec((it) => it.dinero === 'ingreso', '+', OK), { total: '+' + fmt0(entra30), c: OK }), SEC('Se carga a tu tarjeta', sec(esCargoTdc, '', WARN), { total: fmt0(tdc30), c: WARN })].filter((x) => x.rows.length),
+        notes: ['Los cargos a la tarjeta no salen hoy: suben lo que debes y se pagan con el pago del día 9.'].concat(sale30 > hay ? ['Ojo: lo que vas a pagar es más de lo que tienes hoy.'] : []).concat(sinCuenta.length ? [sinCuenta.length + ' pagos no dicen con qué se pagan. Ábrelos y elige la cuenta.'] : []) };
+    }
+    if (RK === 'deuda' || RK === 'tdc') {
+      const motoSec = SEC('Moto', [
+        R('Lo que debes', fmt(s.moto), { c: WARN, dot: COLORS.Moto }),
+        R('Recibos pagados', s.recibo + ' de ' + C.motoTotal, { go: openRep('recibos'), chev: '›' }),
+        R('Por quincena', fmt(s.reciboMonto), { sub: C.motoDias, go: goIt(IDS.motoRecibo), chev: '›' }),
+        R('Tasa', C.motoTasa), R('Termina', C.motoFin),
+        R('Seguro', 'pagado', { sub: 'con la tarjeta, a meses · ya está en lo que debes', go: goIt(IDS.seguro), chev: '›' }),
+        R('Cancelar la renovación', itemById(IDS.cancelaSeg) ? cdOf(itemById(IDS.cancelaSeg)) : '', { sub: C.cancelarTxt, c: WARN, go: goIt(IDS.cancelaSeg), chev: '›' })
+      ]);
+      rep = RK === 'tdc' ? { ...rep, kicker: 'Cuentas · detalles', title: 'Tarjeta de crédito', hasBig: true, big: fmt(Math.abs(s.tdc)), bigC: s.tdc > 0.005 ? WARN : OK, sub: debeTxt(s.tdc).replace(/^./, (x) => x.toUpperCase()) + ' · libre ' + fmt0(LIMITE - s.tdc), secs: tdcSec(), notes: ['IVA de 16% sobre la anualidad y la penalización. Confírmalo con tu estado de cuenta.'] }
+        : { ...rep, kicker: 'Dinero · reporte', title: 'Deuda total', hasBig: true, big: fmt(Math.max(0, s.tdc) + s.moto), bigC: WARN, sub: 'Tarjeta (' + fmt0(Math.max(0, s.tdc)) + ') + moto (' + fmt0(s.moto) + ').', secs: tdcSec().concat([motoSec]), notes: ['Esto lo consultas de vez en cuando. Lo del día a día está en "Cuánto hay" y "Próximos 30 días".'] };
+    }
+    if (RK === 'mes') {
+      const prom = (it) => occ(it, TODAY, addD(TODAY, 364)).length * num(it.monto) / 12;
+      const rep2 = (pred, sign, c) => moneyItems.filter((it) => it.kind === 'repite' && pred(it)).map((it) => R(it.title, sign + fmt0(prom(it)) + '/mes', { sub: ruleTxt(it).split(' · ')[0] + (it.paga ? ' · ' + ctaName(it.paga).toLowerCase() : ''), c, dot: colorOf(it), go: openDet(it, nextOcc(it)), chev: '›' }));
+      const mm = []; for (let i = 0; i < 6; i++) { const a = i === 0 ? TODAY : new Date(TODAY.getFullYear(), TODAY.getMonth() + i, 1), b = new Date(TODAY.getFullYear(), TODAY.getMonth() + i + 1, 0); const sa = sumW(a, b, esPagoSale), en = sumW(a, b, (it) => it.dinero === 'ingreso'), tc = sumW(a, b, esCargoTdc); mm.push(R((i === 0 ? 'Lo que queda de ' + MESL[a.getMonth()] : MESL[a.getMonth()].replace(/^./, (x) => x.toUpperCase())) + (a.getMonth() === 0 ? ' ' + a.getFullYear() : ''), signo(en - sa), { sub: 'pagas ' + fmt0(sa) + ' · recibes ' + fmt0(en) + (tc ? ' · a la tarjeta ' + fmt0(tc) : ''), c: en - sa < 0 ? RED : OK })); }
+      const pSale = moneyItems.filter((it) => it.kind === 'repite' && esPagoSale(it)).reduce((a, it) => a + prom(it), 0), pEntra = moneyItems.filter((it) => it.kind === 'repite' && it.dinero === 'ingreso').reduce((a, it) => a + prom(it), 0);
+      rep = { ...rep, kicker: 'Dinero · reporte', title: 'Lo que pasa cada mes', hasBig: true, big: signo(pEntra - pSale) + ' al mes', bigC: pEntra - pSale < 0 ? RED : OK, sub: 'Promedio de lo que entra menos lo que sale, sin contar los cargos a la tarjeta.',
+        secs: [SEC('Mes por mes', mm), SEC('Pagos que se repiten', rep2(esPagoSale, '−', RED)), SEC('Ingresos que se repiten', rep2((it) => it.dinero === 'ingreso', '+', OK)), SEC('Cargos fijos a tu tarjeta', rep2(esCargoTdc, '', WARN))].filter((x) => x.rows.length) };
+    }
+    if (RK === 'mov') {
+      const g = s.gastos.find((x) => x.id === s.rep.id);
+      if (g) {
+        const v = movView(g), d = P0(g.fecha || TISO), pedir = g.tipo === 'mover' && g.de === 'Tarjeta', es = g.estrId ? estrById(g.estrId) : null;
+        const det = [R('Tipo', pedir ? 'Pedir a la tarjeta' : TIPON[g.tipo]), R('Fecha', DN[d.getDay()] + ' ' + fD(d) + (g.hora ? ' · ' + g.hora : ''))];
+        if (g.de && g.tipo !== 'ajuste') det.push(R('Sale de', ctaName(g.de) + (g.medio ? ' (' + g.medio.toLowerCase() + ')' : ''), { go: goCuenta(g.de), chev: '›' }));
+        if (g.a) det.push(R(g.tipo === 'pago' ? 'Abona a' : g.tipo === 'ajuste' ? 'Cuenta' : 'Llega a', g.a === 'Moto' ? 'Moto' : ctaName(g.a), { go: g.a === 'Moto' ? () => goSub('ap', 'Moto')() : goCuenta(g.a), chev: '›' }));
+        if (g.origen) det.push(R('De dónde vino', g.origen));
+        if (g.frente) det.push(R('Para', g.frente));
+        if (pedir) { det.push(R('Comisión', g.comision ? fmt(g.comision) : 'sin anotar', { c: WARN })); det.push(R('Interés anual', g.tasa ? g.tasa + '%' : 'sin anotar', { sub: g.tasa ? 'aprox. ' + fmt(g.monto * g.tasa / 100 / 12) + ' al mes mientras no lo pagues' : 'anótalo para saber cuánto te cuesta' })); }
+        if (g.files && g.files.length) det.push(R('Ticket', g.files.join(', ')));
+        if (es) det.push(R('Viene de la estrategia', es.nombre, { go: openRep('estr', es.id), chev: '›' }));
+        rep = { ...rep, kicker: 'Movimiento · ' + (pedir ? 'deuda nueva' : TIPON[g.tipo].toLowerCase()), title: g.concepto, hasBig: true, big: v.montoTxt, bigC: v.color, sub: v.meta,
+          secs: [SEC('Detalles', det), SEC('Qué cambió', (g.ef || []).map((e) => { const r = efRow(e); return R(r.k, r.a + ' → ' + r.b, { c: r.c, dot: r.c }); }))].filter((x) => x.rows.length), notes: g.nota ? [g.nota] : [] };
+      } else rep = { ...rep, title: 'Movimiento', notes: ['Este movimiento ya no existe (lo deshiciste).'] };
+    }
+    if (RK === 'recibos') {
+      const rows = s.recibos.map((r) => R('Recibo ' + r.n, fmt(r.monto), { sub: fD(P0(r.fecha)) + ' · con ' + r.de.toLowerCase(), c: OK, dot: COLORS.Moto })).concat(C.motoPrevios ? [R('Recibos 1 a ' + C.motoPrevios, 'pagados', { sub: 'antes de usar la app', c: 'var(--mut)' })] : []);
+      rep = { ...rep, kicker: 'Moto', title: 'Recibos pagados', hasBig: true, big: s.recibo + ' de ' + C.motoTotal, sub: 'Te faltan ' + (C.motoTotal - s.recibo) + ' · cada uno ' + fmt(s.reciboMonto) + ' (lo puedes cambiar al pagar)', secs: [SEC('Historial', rows)], actions: [{ name: 'Pagar recibo ' + (s.recibo + 1), cls: 'btn', go: openMf('pago', { deuda: 'Moto', de: 'Débito' }) }] };
+    }
+    if (RK === 'estr') {
+      const e = estrById(s.rep.id);
+      if (e) {
+        const isG = e.estado === 'guardada', ev = isG ? evalEstr(e.steps) : null, m = isG ? mOf(ev) : e.m;
+        const pasos = e.steps.map((st, i) => { const x = ev ? ev.r.res[i] : null; return R((i + 1) + '. ' + descStep(st), x && !x.ok ? 'no alcanza' : '', { sub: x && !x.ok ? x.err : '', c: x && !x.ok ? RED : 'inherit', dot: TIPOS[st.tipo][2] }); });
+        const camb = (isG ? diffSt({ cu: s.cuentas, tdc: s.tdc, msi: MSI0, moto: s.moto }, { cu: ev.r.st.cuentas, tdc: ev.r.st.tdc, msi: ev.r.st.tdcMsi, moto: ev.r.st.moto }) : (e.cambios || [])).map((c) => { const r = efRow(c); return R(r.k, r.a + ' → ' + r.b, { c: r.c, dot: r.c }); });
+        const mesRows = isG ? mesesOf(ev, 6).map((x) => R(x.mes, x.neto, { sub: x.ev.map((y) => y.t).join(' · '), c: x.c })) : [];
+        const acts = isG ? [{ name: 'Aplicar esta', cls: 'btn', go: () => aplicarSteps(e.steps, e.nombre, e) }, { name: 'Ajustar en el simulador', cls: 'btn2', go: ajustarEstr(e) }, { name: 'Descartar', cls: 'btn2', go: () => act({ estrategias: s.estrategias.map((y) => y.id === e.id ? { ...y, estado: 'descartada' } : y), sheet: null }, 'Descartada: ' + e.nombre + '. Sigue en el historial.') }]
+          : e.estado === 'descartada' ? [{ name: 'Volver a guardadas', cls: 'btn2', go: () => act({ estrategias: s.estrategias.map((y) => y.id === e.id ? { ...y, estado: 'guardada' } : y), sheet: null }, 'De vuelta en guardadas: ' + e.nombre) }, { name: 'Ajustar en el simulador', cls: 'btn2', go: ajustarEstr(e) }]
+          : (canRevert(e) ? [{ name: 'Regresar a como estaba', cls: 'btn2', go: revertir(e) }] : []).concat([{ name: 'Ajustar (crea una nueva)', cls: 'btn2', go: ajustarEstr(e) }]);
+        rep = { ...rep, kicker: 'Estrategia · ' + ESTADO[e.estado].toLowerCase(), title: e.nombre, hasBig: true, big: 'Te queda ' + fmt0(m.tienes), sub: 'Debes ' + fmt0(m.debes) + ' · crédito libre ' + fmt0(m.libre) + (m.intereses > 0.5 ? ' · te cuesta ' + fmt0(m.intereses) + ' extra' : '') + (Math.abs(m.extraMes) > 0.5 ? ' · ' + signo(m.extraMes) + ' al mes' : ''),
+          secs: [SEC('Pasos, en orden', pasos), SEC(isG ? 'Qué cambiaría hoy' : 'Qué cambió al aplicarla (' + fD(P0(e.aplicada)) + ')', camb), SEC('Después, cada mes', mesRows)].filter((x) => x.rows.length), actions: acts,
+          notes: isG ? ['Los números se calculan con lo que tienes hoy, así puedes compararla con las demás.'] : e.estado === 'aplicada' && !canRevert(e) ? ['Para regresar, ya registraste otros movimientos después. Usa "Ajustar" para armar una nueva a partir de esta.'] : [] };
+      } else rep = { ...rep, title: 'Estrategia', notes: ['Esta estrategia ya no existe.'] };
+    }
+    rep.hasActions = rep.actions.length > 0;
+
+    const CONF = []; const CC = ['#079455', '#444CE7', '#C11574', '#FDB022', '#6938EF', '#0E9384', '#F04438', '#1570EF']; for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, rr = 90 + (i % 3) * 30; CONF.push({ color: CC[i % 8], dx: Math.round(Math.cos(a) * rr) + 'px', dy: Math.round(Math.sin(a) * rr * 0.8 - 10) + 'px', rot: (i * 67 % 360) + 'deg', delay: (i % 4) * 0.04 + 's' }); }
+    const hoyTxt = DN[TODAY.getDay()].replace(/^./, (x) => x.toUpperCase()) + ' ' + TODAY.getDate() + ' de ' + MESL[TODAY.getMonth()];
+    const nUrg = urg && !urgDone ? 1 : 0;
+    const saludo = (nUrg ? 'Hoy tienes 1 cosa urgente' : 'Hoy no hay nada urgente') + ' y ' + wkAll.length + ' en los próximos 7 días.';
+
+    const DIN_TABS = ['dinero', 'estr', 'sim', 'movs', 'cuentas', 'cuenta'];
+    const hayDesglose = HAYK.filter((k) => Math.abs(s.cuentas[k] || 0) > 0.004).map((k) => ({ 'Débito': 'débito', 'Efectivo': 'efectivo', 'Dinero reunido': 'reunido', 'Dinero de María': 'de María' })[k] + ' ' + fmt0(s.cuentas[k])).join(' · ') + ((s.cuentas['Dinero guardado'] || 0) > 0.004 ? ' · guardado aparte ' + fmt0(s.cuentas['Dinero guardado']) : '');
+
+    return {
+      themeClass: (dark ? 'oscuro ' : 'claro ') + acMap[acento] + (s.grande ? ' grande' : ''),
+      isInicio: t === 'inicio', isCal: t === 'cal', isDinero: t === 'dinero', isEstr: t === 'estr', isSim: t === 'sim', isCuentas: t === 'cuentas', isFrentes: t === 'frentes', isMaria: t === 'maria', isAnaquel: t === 'anaquel', isSub: t === 'sub' && !!sbRaw, isMovs: t === 'movs', isCuenta: t === 'cuenta',
+      nInicio: t === 'inicio' ? 'on' : '', nCal: t === 'cal' ? 'on' : '', nDinero: DIN_TABS.includes(t) || (t === 'sub' && s.sub && s.sub.kind === 'ap') ? 'on' : '', nFrentes: t === 'frentes' || t === 'maria' || t === 'anaquel' || (t === 'sub' && s.sub && s.sub.kind === 'fr') ? 'on' : '',
+      goInicio: () => set(nav('inicio')), goCal: () => set(nav('cal')), goDinero: () => set(nav('dinero')), goEstr: () => set(nav('estr')), goFrentes: () => set(nav('frentes')), goMaria: () => set(nav('maria')), goMoto: goSub('ap', 'Moto'), goMovs: () => set(nav('movs')),
+      goAnaquel: () => set({ tab: 'anaquel', sheet: null, anaqBack: t === 'anaquel' ? s.anaqBack : t }),
+      stop: (e) => { if (e && e.stopPropagation) e.stopPropagation(); }, closeAll: () => set({ sheet: null }),
+      gl, hasCele: !!s.cele, cele: s.cele ? { hasBar: false, from: '0%', to: '0%', barLbl: '', ...s.cele } : { hasBar: false }, closeCele: () => set({ cele: null }),
+      confeti: CONF,
+      hasToast: !!s.toast, toastMsg: s.toast ? s.toast.msg : '', undo, closeToast: () => set({ toast: null }),
+      hoyTxt, saludo, urgFrente: urg ? urg.frente + ' · ' + cdOf(urg).replace('es hoy', 'hoy') : '',
+      mariaTitulo: C.maria.titulo, mariaDetalle: C.maria.detalle, mariaColor: C.maria.color || 'var(--red)',
+      masAdelante: (C.masAdelante || []).map((m) => ({ t: m.t, sub: m.sub, color: COLORS[m.frente] || '#667085', go: ['Paty', 'Moto', 'Ingresos'].includes(m.frente) ? goSub('ap', m.frente) : ['Casa', 'EXACER', 'Personal'].includes(m.frente) ? goSub('fr', m.frente) : m.frente === 'María' ? () => set(nav('maria')) : () => set(nav('dinero')) })),
+      hasMasAdelante: (C.masAdelante || []).length > 0, masCount: (C.masAdelante || []).length, masEjemplo: (C.masAdelante || []).slice(0, 1).map((m) => m.t.toLowerCase()).join(''),
+      showBienvenida: !!s.bienvenida, bvImportar: () => this.props.importar && this.props.importar(), bvBlanco: () => set({ bienvenida: false }),
+      cardUrgente: s.cards.urgente && !!urg, cardSemana: s.cards.semana, cardCuenta: s.cards.cuenta && cuentaReg.length > 0, cardMaria: s.cards.maria, cardDinero: s.cards.dinero,
+      urgTitle: urg ? urg.title : '', urgSub: urg ? urg.nota : '', openUrg: urg ? openDet(urg, P0(urg.start)) : () => {}, urgOp: urgDone ? 0.6 : 1, urgDeco: urgDone ? 'line-through' : 'none', urgTag: urgDone ? 'HECHO' : 'URGENTE', urgTagColor: urgDone ? OK : RED,
+      wk, wkList, wkHas: wkList.length > 0, wkHint, cuentaReg, mariaNext,
+      bandeja, hasBandeja: bandeja.length > 0, bandejaCount: bandeja.length,
+      showLater: s.showLater, toggleLater: () => set({ showLater: !s.showLater }), laterArrow: s.showLater ? '▴' : '▾',
+
+      calTitle, calPrev: () => { const d = new Date(s.calY, s.calM - step, 1); set({ calY: d.getFullYear(), calM: d.getMonth() }); }, calNext: () => { const d = new Date(s.calY, s.calM + step, 1); set({ calY: d.getFullYear(), calM: d.getMonth() }); }, calHoy: () => set({ calY: TODAY.getFullYear(), calM: TODAY.getMonth(), sel: TISO }),
+      calViews, isMesView: s.view === 'Mes', isAnioView: s.view === 'Año', isLineaView: s.view === 'Línea', isDinView: s.view === 'Dinero',
+      openFilt: () => set({ sheet: 'filt' }), filtTxt: (nFilt ? (FRENTES.length - nFilt) + ' de ' + FRENTES.length + ' frentes' : 'todo') + (nPaus ? ' · ' + nPaus + ' pausadas' : ''),
+      progHoy: () => openProg({ startMode: 'hoy' }), progDia: () => { const d = P0(s.sel); openProg({ startMode: s.sel === TISO ? 'hoy' : 'otra', start: s.sel, dias: [d.getDay()], diasMes: String(d.getDate()) }); },
+      weeks, periodos, hasPeriodos: periodos.length > 0, dayItems, dayEmpty: dayItems.length === 0, dayHas: dayItems.length > 0, dayTitle,
+      anio, tlRanges, tlMonths, tlRows, tlEmpty: tlRows.length === 0,
+      cdTabs, cdHint, cdGroups, cdNone: cdGroups.length === 0,
+      hasBorrador: !!BOR, bor: BOR ? { title: BOR.title, rule: ruleTxt(BOR) + (borEn && (BOR.kind !== 'repite' || endOf(BOR)) ? ' · ' + semTxt(dd(borSt, borEn) + 1) + ' · termina ' + DN[borEn.getDay()] + ' ' + fD(borEn) : ''), money: moneyTxt(BOR), hasMoney: !!moneyTxt(BOR) } : { hasMoney: false },
+      borGuardar, borAjustar, borQuitar: () => set({ borrador: null }),
+
+      showAdd: s.sheet === 'add', openAdd: () => set({ sheet: 'add', files: [] }), an, anText: (e) => set({ an: { ...an, text: e.target.value } }), anTipos, anFrentes, anTraslados, anEsSalida: an.tipo === 'Salida o cita', anGuardar, anFecha,
+      files: s.files, hasFiles: s.files.length > 0, addFiles,
+      showDet: s.sheet === 'det' && (!!detIt || (s.det && s.det.tram != null)), det, resOpts, resNo: s.res === 'No se pudo', resVolver: s.res === 'Regresar otro día', resDate: s.resDate, setResDate: (e) => set({ resDate: e.target.value }), guardarDet, borrarDet,
+      ex, exFecha: (e) => set({ ex: { ...ex, fecha: e.target.value } }), exNota: (e) => set({ ex: { ...ex, nota: e.target.value } }), exAgregar,
+      showProg: s.sheet === 'prog', pf, pfHead: pf.id != null ? 'Editar' : 'Programar o simular', pfTitle: pv('title'), pfStart: pv('start'), pfDiasMes: pv('diasMes'), pfDurN: pv('durN'), pfDurU: pv('durU'), pfEnd: pv('end'), pfHora: pv('hora'), pfHoras: pv('horas'), pfMonto: pv('monto'),
+      pfKinds, pfFrentes, pfDesde, pfOtra: pf.startMode === 'otra', pfRepite: pf.kind === 'repite', pfCadas, pfSemana: pf.cada === 'semana', pfMes: pf.cada === 'mes', pfDias, pfNoUno: pf.kind !== 'uno', pfDurs, pfTiempo: pf.durMode === 'tiempo', pfHasta: pf.durMode === 'hasta',
+      pfToggleCuenta: () => pset({ cuenta: !pf.cuenta }), pfCuentaTxt: pf.cuenta ? 'Sí' : 'No', pfCuentaAria: pf.cuenta ? 'true' : 'false', pfDineros, pfConDinero: pf.dinero !== 'ninguno',
+      pfResumen: (pf.title || 'Esto') + ': ' + ruleTxt(pfItem).replace(/^./, (x) => x.toLowerCase()) + (pfEnd && pf.kind !== 'uno' ? ' · ' + semTxt(dd(P0(pf.start), pfEnd) + 1) : ''), pfMoney, pfHasMoney: !!pfMoney, pfNext: pfOcc.slice(0, 5).map(fD).join(', ') + (pfOcc.length > 5 ? '…' : ''), pfHasNext: pf.kind === 'repite' && pfOcc.length > 0, pfGuardar, pfSimular,
+      pfEsGasto: pf.dinero === 'gasto', pfEsIngreso: pf.dinero === 'ingreso', pfPaga: pv('paga'), pfA: pv('a'), pfMedioShow: pf.paga === 'Tarjeta' || pf.paga === 'Débito',
+      pfMedios: ['Física', 'Digital'].map((m) => ({ name: 'Tarjeta ' + m.toLowerCase(), on: pf.medio === m ? 'on' : '', pick: () => pset({ medio: m }) })),
+
+      hayTxt: fmt0(hay), hayDesglose, sale30Txt: fmt0(sale30), entra30Txt: fmt0(entra30), tdc30Txt: fmt0(tdc30), prox30Txt, deudaTxt: fmt0(Math.max(0, s.tdc) + s.moto),
+      repHay: openRep('hay'), rep30: openRep('30'), repDeuda: openRep('deuda'), repMes: openRep('mes'),
+      estrTag, estrNombre, estrSub,
+      apartados, sb, ctaGroups, ct, hasSinCuenta: sinCuenta.length > 0, sinCuentaTxt: sinCuenta.length + (sinCuenta.length === 1 ? ' pago fijo no dice' : ' pagos fijos no dicen') + ' con qué se pagan: ' + sinCuenta.map((it) => it.title).join(', ') + '.',
+      asignarCuenta: () => { const it = sinCuenta[0]; if (it) set({ sheet: 'prog', pf: { ...PF0(), ...it, startMode: 'otra', monto: String(it.monto), dias: it.dias || [P0(it.start).getDay()] } }); },
+      hasGastos: s.gastos.length > 0, noGastos: s.gastos.length === 0, movs5: s.gastos.slice(0, 5).map(movView),
+      movFiltros, movList: movSel.map(movView), movNone: movSel.length === 0, movHas: movSel.length > 0,
+      movEntro: fmt0(s.gastos.filter((g) => g.tipo === 'ingreso').reduce((a, g) => a + g.monto, 0)), movSalio: fmt0(s.gastos.filter((g) => g.tipo === 'gasto' || g.tipo === 'pago').reduce((a, g) => a - g.monto, 0)),
+      openGasto: openMf('gasto'), openIngreso: openMf('ingreso'), openMover: openMf('mover'),
+      showMf: s.sheet === 'mf', mf, mfSet, mfTipos, mfTitle, mfHint, mfMontoLbl, mfBtn, mfNoAjuste: mf.tipo !== 'ajuste', mfEsAjuste: mf.tipo === 'ajuste',
+      mfEsGasto: mf.tipo === 'gasto', mfEsIngreso: mf.tipo === 'ingreso', mfEsMover: mf.tipo === 'mover', mfEsPedir: mfPedir, mfEsPago: mf.tipo === 'pago', mfEsMoto: mf.tipo === 'pago' && mf.deuda === 'Moto',
+      mfMedioShow: mf.tipo === 'gasto' && conMedio(mf.de), mfMedios, mfFrentes, mfOrigenes, mfDeudas, mfAtajos,
+      mfToggleQuinc: () => mfUp({ quinc: !mf.quinc }), mfQuincTxt: mf.quinc ? 'Sí' : 'No', mfQuincAria: mf.quinc ? 'true' : 'false', mfQuincActual: fmt(s.reciboMonto),
+      mfHasErr: !mfVacio && !mfR.ok, mfErr: mfR.err, mfHasEf: !mfVacio && mfR.ok && mfR.ef.length > 0, mfEf: mfR.ef.map(efRow), mfHasNota: !!mfR.nota, mfNota: mfR.nota, mfBtnOp: !mfVacio && mfR.ok ? 1 : 0.55, mfGuardar,
+      showRep: s.sheet === 'rep', rep,
+
+      hasActiva: !!activaE, noActiva: !activaE, activa, nuevaEstr, guardadas, hasGuardadas: guardadas.length > 0, histEstr, hasHistEstr: histEstr.length > 0,
+      smNombre: sm.nombre, smNombreSet: (e) => setSm({ nombre: e.target.value }), smSteps, smEmpty: steps.length === 0, smEjemplo,
+      smAddCompra: () => setSteps([...steps, newStep('compra')]), smAddPago: () => setSteps([...steps, newStep('pago')]), smAddIngreso: () => setSteps([...steps, newStep('ingreso')]), smAddMover: () => setSteps([...steps, newStep('mover')]),
+      smKpis, smRows, smPasos, smMeses, smMesNone: smMeses.length === 0, smMesHas: smMeses.length > 0, smHasWarn: !!smWarn, smWarn, guardarEstr, aplicar,
+
+      frentes: [
+        { name: 'María', color: COLORS['María'], status: C.maria.status, open: () => set(nav('maria')) },
+        { name: 'Dinero', color: COLORS.Dinero, status: 'corte de la tarjeta: ' + (corte ? cdOf(corte) : ''), open: () => set(nav('dinero')) },
+        { name: 'Casa', color: COLORS.Casa, status: 'renta: ' + (renta ? cdOf(renta) : ''), open: goSub('fr', 'Casa') },
+        { name: 'EXACER', color: COLORS.EXACER, status: 'por armar', open: goSub('fr', 'EXACER') },
+        { name: 'Personal', color: COLORS.Personal, status: C.personal.status, open: goSub('fr', 'Personal') }
+      ],
+      tramites: TRAM.map((tr, i) => ({ ...tr, open: openTram(i) })), mariaSecs, progAmbulancia,
+      inv: invSorted, invTop: invSorted.slice(0, 3), invCount: invC.length, bajosTxt, invGroups, invEmpty: invShown.length === 0, invEstados, invTipos,
+      primero: primero || {}, hasPrimero: !!primero, invArch, hasInvArch: invArch.length > 0,
+      anaqBack: () => set({ tab: anaqBackTab, sheet: null }), anaqBackLbl: ANB[anaqBackTab] || 'Atrás',
+      showInsumo: s.sheet === 'insumo', openInsumo: () => set({ sheet: 'insumo', ni: NI0 }), ni, niTipos, niName: nv('name'), niQty: nv('qty'), niUso: nv('uso'), niUnidad: nv('unidad'), niObs: nv('obs'), guardarInsumo, quitarInsumo,
+      niHead: ni.id != null ? 'Editar insumo' : 'Nuevo insumo', niBtn: ni.id != null ? 'Guardar cambios' : 'Agregar al anaquel', niEditing: ni.id != null,
+      showPedido: s.sheet === 'pedido', openPedido: () => set({ sheet: 'pedido', showExport: false }), pedido, hasPedido: pedidoItems.length > 0, pedidoVacio: pedidoItems.length === 0, pedidoCount: pedidoItems.length,
+      pedidoResumen: pedidoItems.map((a) => a.name).join(', '), pc: s.pc, pcMonto: (e) => set({ pc: { ...s.pc, monto: e.target.value } }), pcDe: (e) => set({ pc: { ...s.pc, de: e.target.value } }), registrarCompra,
+      showExport: s.showExport, toggleExport: () => set({ showExport: !s.showExport }), exportLabel: s.showExport ? 'Ocultar lista' : 'Ver lista', exportTxt, copiarPedido, copiarLabel: s.copied ? 'Copiado ✓' : 'Copiar para WhatsApp',
+      showBuscar: s.sheet === 'buscar', openBuscar: () => set({ sheet: 'buscar', q: '' }), q: s.q, setQ: (e) => set({ q: e.target.value }), qRes, qEmpty: !qn, qNone: !!qn && qRes.length === 0, qHas: qRes.length > 0,
+      showSheetList: ['filt', 'custom', 'hist', 'info'].includes(s.sheet), sheetTitle, sheetHint, sheetItems, sheetHasItems: sheetItems.length > 0,
+      openCustom: () => set({ sheet: 'custom' })
+    };
+  }
+}
