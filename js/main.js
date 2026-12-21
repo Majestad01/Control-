@@ -3,7 +3,7 @@ import { crearPlantilla } from './plantilla.js';
 import { Component, GUARDAR, ESTADO_VACIO, CFG0 } from './logica.js';
 import { cargarEstado, guardarEstado, agregarRespaldo, listarRespaldos, leerRespaldo, pedirQueNoSeBorre } from './almacen.js';
 
-export const VERSION = '1.2.0 · citas y trámites';
+export const VERSION = '1.3.0 · pasos antes de la cita, estudios y ambulancia';
 const raiz = document.getElementById('app');
 const pintarPlantilla = crearPlantilla(document.getElementById('tpl'));
 
