@@ -11,7 +11,7 @@ const PF0 = () => ({ id: null, title: '', frente: 'María', kind: 'uno', startMo
 
 
 // Lo que la app guarda en el teléfono (lo demás es de la pantalla y no se guarda).
-export const GUARDAR = ['items', 'nextEv', 'cuentas', 'tdc', 'tdcMsi', 'moto', 'recibo', 'recibos', 'reciboMonto', 'inicial', 'guardado', 'gastos', 'inv', 'nextId', 'estrategias', 'estrActiva', 'bandeja', 'done', 'filt', 'cards', 'temaLocal', 'acentoLocal', 'grande', 'log', 'cfg'];
+export const GUARDAR = ['incap', 'items', 'nextEv', 'cuentas', 'tdc', 'tdcMsi', 'moto', 'recibo', 'recibos', 'reciboMonto', 'inicial', 'guardado', 'gastos', 'inv', 'nextId', 'estrategias', 'estrActiva', 'bandeja', 'done', 'filt', 'cards', 'temaLocal', 'acentoLocal', 'grande', 'log', 'cfg'];
 // Configuración: textos y números de cada persona. Vienen en el archivo de datos, no en el código.
 export const CFG0 = () => ({
   limite: 0, corteTxt: 'por anotar', pagoTxt: 'por anotar', anualidad: 'por anotar', anualidadSub: '', tardio: 'por anotar', tardioSub: '',
@@ -24,7 +24,7 @@ export const CFG0 = () => ({
 export const ESTADO_VACIO = () => ({
   items: [], nextEv: 1, cuentas: { 'Débito': 0, 'Efectivo': 0, 'Dinero reunido': 0, 'Dinero de María': 0, 'Dinero guardado': 0 }, tdc: 0, tdcMsi: 0, moto: 0, recibo: 0, reciboMonto: 0, recibos: [],
   inicial: { fecha: TISO, cuentas: { 'Débito': 0, 'Efectivo': 0, 'Dinero reunido': 0, 'Dinero de María': 0, 'Dinero guardado': 0 } }, guardado: { donde: '', origen: '' },
-  gastos: [], inv: [], nextId: 1, estrategias: [], estrActiva: null, bandeja: [], done: {},
+  incap: [], gastos: [], inv: [], nextId: 1, estrategias: [], estrActiva: null, bandeja: [], done: {},
   filt: {}, cards: { urgente: true, semana: true, cuenta: true, maria: true, dinero: true }, temaLocal: null, acentoLocal: null, grande: false, log: []
 });
 const UI0 = () => ({
@@ -34,7 +34,7 @@ const UI0 = () => ({
   pf: PF0(), mf: null, rep: null, borrador: null, cdTab: 'Esta semana', ex: { fecha: '', nota: '' },
   sm: { steps: [], nombre: '', editId: null }, movFilt: 'Todo', invTipo: 'Todos', invEst: null,
   an: { text: '', tipo: 'Salida o cita', frente: null, traslado: null },
-  ni: { name: '', tipo: 'Higiene', qty: '', uso: '', unidad: 'piezas' }, pedSel: {}, pedQty: {}, pc: { monto: '', de: 'Débito' }, resp: [], cuentaSel: null
+  inc: null, ni: { name: '', tipo: 'Higiene', qty: '', uso: '', unidad: 'piezas' }, pedSel: {}, pedQty: {}, pc: { monto: '', de: 'Débito' }, resp: [], cuentaSel: null
 });
 
 export class Component extends DCLogic {
@@ -654,7 +654,7 @@ export class Component extends DCLogic {
     let detIt = null, detD = null;
     if (s.det && s.det.tram != null) {
       const tr = TRAM[s.det.tram] || TRAM[0] || { name: 'Papeleo', next: '' };
-      det = { ...det, kicker: 'María · papeleo', title: tr.name, tags: ['Siguiente paso'], hasRule: true, rule: tr.next, resQ: '¿Cómo va?', actions: [{ name: 'Ponerle fecha', go: () => openProg({ title: tr.name + ': ' + tr.next.toLowerCase(), frente: 'María' }) }, { name: 'Ver expediente', go: () => set({ sheet: 'info', info: 'Expediente' }) }] };
+      det = { ...det, kicker: 'María · papeleo', title: tr.name, tags: ['Siguiente paso'], hasRule: true, rule: tr.next, resQ: '¿Cómo va?', actions: (/incapacidad/i.test(tr.name) ? [{ name: 'Registrar incapacidad', go: () => openInc() }] : []).concat([{ name: 'Ponerle fecha', go: () => openProg({ title: tr.name + ': ' + tr.next.toLowerCase(), frente: 'María' }) }, { name: 'Ver expediente', go: () => set({ sheet: 'info', info: 'Expediente' }) }]) };
     } else if (s.det) {
       detIt = s.items.find((x) => x.id === s.det.id);
       if (detIt) {
@@ -669,7 +669,7 @@ export class Component extends DCLogic {
             { name: 'Editar', go: () => set({ sheet: 'prog', pf: { ...PF0(), ...detIt, startMode: 'otra', monto: detIt.monto ? String(detIt.monto) : '', dias: detIt.dias || [P0(detIt.start).getDay()] } }) },
             { name: 'Ver en el tiempo', go: () => set({ sheet: null, tab: 'cal', view: 'Línea', calY: detD.getFullYear(), calM: detD.getMonth() }) }
             , { name: 'Ir a su apartado', go: apGo(detIt) }
-          ].concat(moneyTxt(detIt) || detIt.pagoDeuda ? [{ name: detIt.dinero === 'ingreso' ? 'Registrar que llegó' : 'Registrar el pago', go: regDe(detIt) }] : [])
+          ].concat(/incapacidad/i.test(detIt.title) ? [{ name: 'Registrar incapacidad', go: () => openInc() }] : []).concat(moneyTxt(detIt) || detIt.pagoDeuda ? [{ name: detIt.dinero === 'ingreso' ? 'Registrar que llegó' : 'Registrar el pago', go: regDe(detIt) }] : [])
         };
       }
     }
@@ -745,6 +745,42 @@ export class Component extends DCLogic {
     const INFO = C.info || {};
     const mariaSecs = [{ name: 'Citas', go: () => { const f = {}; FRENTES.forEach((x) => { f[x] = x === 'María'; }); set({ tab: 'cal', view: 'Mes', filt: f }); } }].concat(Object.keys(INFO).map((k) => ({ name: k, go: () => set({ sheet: 'info', info: k }) })));
     const progAmbulancia = () => openProg({ title: 'Espera de ambulancia', frente: 'María', kind: 'periodo', durMode: 'tiempo', durN: '7', durU: 'días', cuenta: true, startMode: 'hoy' });
+
+    // ---- incapacidades de María ----
+    const INCS = (s.incap || []).filter((x) => x.activo !== false).map((x) => ({ ...x, dIni: P0(x.desde), dFin: addD(P0(x.desde), Math.max(1, num(x.dias)) - 1) })).sort((a, b) => a.dIni - b.dIni);
+    const cubreHoy = INCS.find((x) => x.dIni <= TODAY && x.dFin >= TODAY);
+    // Cobertura continua desde hoy: une incapacidades seguidas (o encimadas)
+    let cubreHasta = null;
+    if (cubreHoy) { cubreHasta = cubreHoy.dFin; let sigue = true; while (sigue) { sigue = false; INCS.forEach((x) => { if (x.dIni <= addD(cubreHasta, 1) && x.dFin > cubreHasta) { cubreHasta = x.dFin; sigue = true; } }); } }
+    const ultimaInc = INCS.length ? INCS.reduce((a, b) => (b.dFin > a.dFin ? b : a)) : null;
+    const incEstado = cubreHasta ? { color: dd(TODAY, cubreHasta) <= 3 ? WARN : OK, titulo: 'Cubierta hasta el ' + DN[cubreHasta.getDay()] + ' ' + fD(cubreHasta), sub: dd(TODAY, cubreHasta) === 0 ? 'hoy es el último día cubierto: pide la siguiente' : 'faltan ' + dd(TODAY, cubreHasta) + (dd(TODAY, cubreHasta) === 1 ? ' día' : ' días') + ' · el ' + fD(addD(cubreHasta, 1)) + ' ya necesita la siguiente' }
+      : ultimaInc && ultimaInc.dIni > TODAY ? { color: WARN, titulo: 'Hoy no está cubierta', sub: 'la siguiente empieza el ' + fD(ultimaInc.dIni) }
+      : ultimaInc ? { color: RED, titulo: 'Sin incapacidad vigente', sub: 'la última terminó el ' + fD(ultimaInc.dFin) + ' (hace ' + dd(ultimaInc.dFin, TODAY) + ' días)' }
+      : { color: 'var(--mut)', titulo: 'Sin incapacidades registradas', sub: 'registra la que tienes para saber hasta cuándo está cubierta' };
+    const INC0 = () => ({ expedida: TISO, desde: ultimaInc ? ISO(addD(ultimaInc.dFin, 1)) : TISO, dias: '', folio: '', nota: '' });
+    const inc = { ...INC0(), ...(s.inc || {}) }, incSet = {};
+    ['expedida', 'desde', 'dias', 'folio', 'nota'].forEach((k) => { incSet[k] = (e) => set({ inc: { ...inc, [k]: e.target.value } }); });
+    const incN = Math.round(num(inc.dias)), incIni = P0(inc.desde), incFin = incN > 0 ? addD(incIni, incN - 1) : null;
+    const prevFin = INCS.filter((x) => x.dIni < incIni).reduce((a, x) => (!a || x.dFin > a ? x.dFin : a), null);
+    const incHueco = prevFin && dd(prevFin, incIni) > 1 ? dd(prevFin, incIni) - 1 : 0;
+    const incResumen = incFin ? 'Cubre del ' + DN[incIni.getDay()] + ' ' + fD(incIni) + ' al ' + DN[incFin.getDay()] + ' ' + fD(incFin) + ' (' + incN + (incN === 1 ? ' día' : ' días') + '). El ' + fD(addD(incFin, 1)) + ' ya necesita la siguiente.' : 'Escribe cuántos días cubre.';
+    const incAviso = incHueco ? 'Ojo: entre la anterior (terminó el ' + fD(prevFin) + ') y esta quedan ' + incHueco + (incHueco === 1 ? ' día' : ' días') + ' sin cubrir.' : (inc.expedida && P0(inc.expedida) > incIni ? 'Se expidió después de la fecha en que empieza a cubrir; revisa que esté bien.' : '');
+    const openInc = () => set({ sheet: 'incap', inc: INC0() });
+    const guardarInc = () => {
+      if (incN <= 0) { toastErr('Escribe cuántos días cubre.'); return; }
+      if (!inc.desde) { toastErr('Elige desde cuándo cubre.'); return; }
+      const id = Date.now(); let nid = s.nextEv;
+      const nuevos = [
+        { id: nid++, title: 'Incapacidad de María (' + incN + (incN === 1 ? ' día' : ' días') + ')', frente: 'María', kind: 'periodo', start: ISO(incIni), durMode: 'tiempo', durN: String(incN), durU: 'días', cuenta: true, incapId: id, nota: 'Expedida el ' + fD(P0(inc.expedida || TISO)) + (inc.folio ? ' · folio ' + inc.folio : '') + (inc.nota ? ' · ' + inc.nota : '') },
+        { id: nid++, title: 'Último día cubierto: pedir la siguiente incapacidad', frente: 'María', kind: 'uno', start: ISO(incFin), imp: true, cuenta: true, incapId: id, nota: 'La incapacidad cubre hasta hoy. El ' + fD(addD(incFin, 1)) + ' ya necesita la siguiente.' }
+      ];
+      const urgInc = s.items.find((x) => x.urg && x.activo !== false && /incapacidad/i.test(x.title));
+      const patch = { incap: [...(s.incap || []), { id, expedida: inc.expedida || TISO, desde: ISO(incIni), dias: incN, folio: inc.folio, nota: inc.nota }], items: [...s.items.map((x) => (urgInc && x.id === urgInc.id ? { ...x, urg: false } : x)), ...nuevos], nextEv: nid, sheet: null, inc: null };
+      if (urgInc) patch.done = { ...s.done, [doneKey(urgInc, P0(urgInc.start))]: true };
+      act(patch, 'Incapacidad registrada: cubre hasta el ' + fD(incFin) + (urgInc ? '. Lo urgente quedó hecho.' : ''), { title: '¡Incapacidad registrada!', line: 'María está cubierta hasta el ' + DN[incFin.getDay()] + ' ' + fD(incFin) + '. Te aviso en el calendario el último día.', color: '#C11574' });
+    };
+    const quitarInc = (x) => () => act({ incap: s.incap.map((y) => (y.id === x.id ? { ...y, activo: false } : y)), items: s.items.map((y) => (y.incapId === x.id ? { ...y, activo: false } : y)) }, 'Incapacidad quitada (del ' + fD(x.dIni) + ' al ' + fD(x.dFin) + '). Puedes deshacerlo.');
+    const incList = INCS.slice().reverse().map((x) => ({ t: 'Del ' + fD(x.dIni) + ' al ' + fD(x.dFin) + ' · ' + x.dias + (num(x.dias) === 1 ? ' día' : ' días'), sub: 'Expedida el ' + fD(P0(x.expedida)) + (x.folio ? ' · folio ' + x.folio : '') + (x.dFin < TODAY ? ' · ya terminó' : x.dIni > TODAY ? ' · empieza en ' + dd(TODAY, x.dIni) + ' días' : ' · vigente'), color: x.dFin < TODAY ? '#98A2B3' : '#C11574', quitar: quitarInc(x) }));
 
     const NI0 = { id: null, name: '', tipo: 'Higiene', qty: '', uso: '', unidad: 'piezas', obs: '' };
     const ni = { ...NI0, ...s.ni }, nv = (k) => (e) => set({ ni: { ...ni, [k]: e.target.value } });
@@ -937,7 +973,7 @@ export class Component extends DCLogic {
       confeti: CONF,
       hasToast: !!s.toast, toastMsg: s.toast ? s.toast.msg : '', undo, closeToast: () => set({ toast: null }),
       hoyTxt, saludo, urgFrente: urg ? urg.frente + ' · ' + cdOf(urg).replace('es hoy', 'hoy') : '',
-      mariaTitulo: C.maria.titulo, mariaDetalle: C.maria.detalle, mariaColor: C.maria.color || 'var(--red)',
+      mariaTitulo: C.maria.titulo, mariaDetalle: INCS.length ? ['Incapacidad: ' + incEstado.titulo.replace(/^./, (x) => x.toLowerCase())].concat(String(C.maria.detalle || '').split(' · ').filter((x) => x && !/incapacidad/i.test(x))).join(' · ') : C.maria.detalle, mariaColor: C.maria.color || 'var(--red)',
       masAdelante: (C.masAdelante || []).map((m) => ({ t: m.t, sub: m.sub, color: COLORS[m.frente] || '#667085', go: ['Paty', 'Moto', 'Ingresos'].includes(m.frente) ? goSub('ap', m.frente) : ['Casa', 'EXACER', 'Personal'].includes(m.frente) ? goSub('fr', m.frente) : m.frente === 'María' ? () => set(nav('maria')) : () => set(nav('dinero')) })),
       hasMasAdelante: (C.masAdelante || []).length > 0, masCount: (C.masAdelante || []).length, masEjemplo: (C.masAdelante || []).slice(0, 1).map((m) => m.t.toLowerCase()).join(''),
       showBienvenida: !!s.bienvenida, bvImportar: () => this.props.importar && this.props.importar(), bvBlanco: () => set({ bienvenida: false }),
@@ -990,13 +1026,14 @@ export class Component extends DCLogic {
       smKpis, smRows, smPasos, smMeses, smMesNone: smMeses.length === 0, smMesHas: smMeses.length > 0, smHasWarn: !!smWarn, smWarn, guardarEstr, aplicar,
 
       frentes: [
-        { name: 'María', color: COLORS['María'], status: C.maria.status, open: () => set(nav('maria')) },
+        { name: 'María', color: COLORS['María'], status: INCS.length ? incEstado.titulo.replace(/^./, (x) => x.toLowerCase()) : C.maria.status, open: () => set(nav('maria')) },
         { name: 'Dinero', color: COLORS.Dinero, status: 'corte de la tarjeta: ' + (corte ? cdOf(corte) : ''), open: () => set(nav('dinero')) },
         { name: 'Casa', color: COLORS.Casa, status: 'renta: ' + (renta ? cdOf(renta) : ''), open: goSub('fr', 'Casa') },
         { name: 'EXACER', color: COLORS.EXACER, status: 'por armar', open: goSub('fr', 'EXACER') },
         { name: 'Personal', color: COLORS.Personal, status: C.personal.status, open: goSub('fr', 'Personal') }
       ],
-      tramites: TRAM.map((tr, i) => ({ ...tr, open: openTram(i) })), mariaSecs, progAmbulancia,
+      tramites: TRAM.map((tr, i) => ({ ...tr, ...(INCS.length && /incapacidad/i.test(tr.name) ? { color: incEstado.color, next: incEstado.titulo + ' · ' + incEstado.sub } : {}), open: openTram(i) })), mariaSecs, progAmbulancia,
+      incEstado, incList, hasIncList: incList.length > 0, openInc, showInc: s.sheet === 'incap', inc, incSet, incResumen, incAviso, hasIncAviso: !!incAviso, guardarInc,
       inv: invSorted, invTop: invSorted.slice(0, 3), invCount: invC.length, bajosTxt, invGroups, invEmpty: invShown.length === 0, invEstados, invTipos,
       primero: primero || {}, hasPrimero: !!primero, invArch, hasInvArch: invArch.length > 0,
       anaqBack: () => set({ tab: anaqBackTab, sheet: null }), anaqBackLbl: ANB[anaqBackTab] || 'Atrás',

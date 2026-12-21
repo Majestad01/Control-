@@ -397,6 +397,11 @@
 <h1 style="margin:-10px 0 0;font-size:27px;font-weight:700">María</h1>
 <div class="card" style="display:flex;gap:12px;align-items:flex-start;padding:16px"><span style="width:12px;height:12px;border-radius:6px;background:{{mariaColor}};flex:none;margin-top:5px"></span><div style="display:flex;flex-direction:column;gap:4px"><div style="font-size:16px;font-weight:700">{{mariaTitulo}}</div><p class="hint" style="font-size:13px">{{mariaDetalle}} · {{bajosTxt}}</p><p class="hint" style="font-size:13px">{{mariaNext}}</p></div></div>
 <div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{mariaSecs}}" as="m" hint-placeholder-count="5"><button onClick="{{m.go}}" class="btn2 sm">{{m.name}} ›</button></sc-for></div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<div class="row" style="justify-content:space-between"><p class="lbl">Incapacidades</p><button onClick="{{openInc}}" class="lnk">+ Registrar</button></div>
+<div class="stat" style="display:flex;flex-direction:column;gap:4px;border-left:4px solid {{incEstado.color}}"><span style="font-size:17px;font-weight:700;color:{{incEstado.color}}">{{incEstado.titulo}}</span><span class="hint" style="font-size:13px">{{incEstado.sub}}</span></div>
+<sc-if value="{{hasIncList}}" hint-placeholder-val="{{ true }}"><div class="list"><sc-for list="{{incList}}" as="x" hint-placeholder-count="2"><div class="li"><span style="width:10px;height:10px;border-radius:5px;background:{{x.color}};flex:none"></span><span style="flex:1;font-size:15px;font-weight:500">{{x.t}}<br><span class="hint" style="font-weight:400">{{x.sub}}</span></span><button onClick="{{x.quitar}}" class="btn2 sm" style="font-size:13px">Quitar</button></div></sc-for></div></sc-if>
+</div>
 <button onClick="{{progAmbulancia}}" class="btn2" style="display:flex;justify-content:space-between;align-items:center;text-align:left"><span>Programar ambulancia<br><span class="hint">espera de 7 días con cuenta regresiva</span></span><span>›</span></button>
 <div style="display:flex;flex-direction:column;gap:8px">
 <div class="row" style="justify-content:space-between"><p class="lbl">Anaquel</p><span class="hint">lo que se acaba primero</span></div>
@@ -592,6 +597,19 @@
 <sc-for list="{{rep.notes}}" as="n" hint-placeholder-count="1"><p class="tip" style="font-size:13px">{{n}}</p></sc-for>
 <sc-if value="{{rep.hasActions}}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{rep.actions}}" as="a" hint-placeholder-count="2"><button onClick="{{a.go}}" class="{{a.cls}}" style="flex:1 1 40%">{{a.name}}</button></sc-for></div></sc-if>
 <button onClick="{{closeAll}}" class="btn2">Cerrar</button>
+</div></div>
+</sc-if>
+
+<sc-if value="{{showInc}}" hint-placeholder-val="{{ false }}">
+<div class="sheet" onClick="{{closeAll}}"><div class="panel" onClick="{{stop}}">
+<div class="row" style="justify-content:space-between"><div><p class="hint">María</p><h2 style="margin:2px 0 0;font-size:19px">Registrar incapacidad</h2></div><button onClick="{{closeAll}}" aria-label="Cerrar" class="btn2" style="width:48px;padding:0;flex:none">×</button></div>
+<label class="fld">Cuándo se expidió<input type="date" class="inp" value="{{inc.expedida}}" onChange="{{incSet.expedida}}"></label>
+<div class="row" style="gap:8px;align-items:flex-end"><label class="fld" style="flex:1.3">Desde cuándo cubre<input type="date" class="inp" value="{{inc.desde}}" onChange="{{incSet.desde}}"></label><label class="fld" style="flex:1">Cuántos días<input class="inp" inputMode="numeric" placeholder="ej. 28" value="{{inc.dias}}" onChange="{{incSet.dias}}"></label></div>
+<label class="fld">Folio o serie (opcional)<input class="inp" placeholder="como viene en el papel" value="{{inc.folio}}" onChange="{{incSet.folio}}"></label>
+<label class="fld">Notas (opcional)<input class="inp" placeholder="Ej. la dio el médico familiar" value="{{inc.nota}}" onChange="{{incSet.nota}}"></label>
+<div class="card" style="background:var(--acs);border-color:transparent;display:flex;flex-direction:column;gap:6px"><p class="lbl">Así queda</p><p style="margin:0;font-size:14px;line-height:1.45">{{incResumen}}</p><sc-if value="{{hasIncAviso}}" hint-placeholder-val="{{ false }}"><p style="margin:0;font-size:14px;color:var(--warn);font-weight:600">{{incAviso}}</p></sc-if></div>
+<p class="tip">Al guardar: aparece en el calendario como periodo, con cuenta regresiva, y el último día cubierto te avisa que pidas la siguiente. Si tenías "confirmar la incapacidad" como urgente, queda hecho.</p>
+<button onClick="{{guardarInc}}" class="btn">Guardar incapacidad</button>
 </div></div>
 </sc-if>
 
