@@ -34,7 +34,7 @@ const UI0 = () => ({
   pf: PF0(), mf: null, rep: null, borrador: null, cdTab: 'Esta semana', ex: { fecha: '', nota: '' },
   sm: { steps: [], nombre: '', editId: null }, movFilt: 'Todo', invTipo: 'Todos', invEst: null,
   an: { text: '', tipo: 'Salida o cita', frente: null, traslado: null },
-  inc: null, ni: { name: '', tipo: 'Higiene', qty: '', uso: '', unidad: 'piezas' }, pedSel: {}, pedQty: {}, pc: { monto: '', de: 'Débito' }, resp: [], cuentaSel: null
+  cf: null, citaFilt: 'Todo', citaLugar: null, inc: null, ni: { name: '', tipo: 'Higiene', qty: '', uso: '', unidad: 'piezas' }, pedSel: {}, pedQty: {}, pc: { monto: '', de: 'Débito' }, resp: [], cuentaSel: null
 });
 
 export class Component extends DCLogic {
@@ -663,9 +663,9 @@ export class Component extends DCLogic {
         const isPer = detIt.kind === 'periodo';
         det = { ...det, kicker: (detIt.ap ? detIt.frente + ' · ' + detIt.ap : detIt.frente), title: detIt.title,
           tags: [whenTxt(detD) + (detIt.hora ? ' · ' + detIt.hora : ''), cdOf(detIt)].concat(detIt.nota ? [detIt.nota] : []),
-          hasRule: true, rule: ruleTxt(detIt), money: moneyTxt(detIt), hasMoney: !!moneyTxt(detIt), next: nx, hasNext: !isPer && detIt.kind !== 'uno' && !!nx, ejemplo: !!detIt.ejemplo, canExtras: true, hasExtras: (detIt.extras || []).length > 0, extras: (detIt.extras || []).map((x, i) => ({ t: x.nota || 'Fecha especial', sub: DN[P0(x.fecha).getDay()] + ' ' + fD(P0(x.fecha)) + ' · ' + (dd(TODAY, P0(x.fecha)) >= 0 ? 'faltan ' + dd(TODAY, P0(x.fecha)) + ' días' : 'ya pasó'), quitar: () => act({ items: s.items.map((y) => y.id === detIt.id ? { ...y, extras: (y.extras || []).filter((_, j) => j !== i) } : y) }, 'Fecha especial quitada', null, detIt.id) })), canDelete: !detIt.urg && detIt.activo !== false,
+          hasRule: true, rule: ruleTxt(detIt), money: moneyTxt(detIt), hasMoney: !!moneyTxt(detIt), next: nx, hasNext: !isPer && detIt.kind !== 'uno' && !!nx, ejemplo: !!detIt.ejemplo, canExtras: !detIt.cita, hasExtras: (detIt.extras || []).length > 0, extras: (detIt.extras || []).map((x, i) => ({ t: x.nota || 'Fecha especial', sub: DN[P0(x.fecha).getDay()] + ' ' + fD(P0(x.fecha)) + ' · ' + (dd(TODAY, P0(x.fecha)) >= 0 ? 'faltan ' + dd(TODAY, P0(x.fecha)) + ' días' : 'ya pasó'), quitar: () => act({ items: s.items.map((y) => y.id === detIt.id ? { ...y, extras: (y.extras || []).filter((_, j) => j !== i) } : y) }, 'Fecha especial quitada', null, detIt.id) })), canDelete: !detIt.urg && detIt.activo !== false,
           resQ: isPer ? '¿Cómo va?' : '¿Cómo te fue?',
-          actions: [
+          actions: detIt.cita ? [{ name: 'Editar', go: () => editCita(detIt) }, { name: 'Siguiente cita', go: () => siguienteCita(detIt) }, { name: 'Ver todas', go: () => set({ sheet: null, tab: 'citas' }) }] : [
             { name: 'Editar', go: () => set({ sheet: 'prog', pf: { ...PF0(), ...detIt, startMode: 'otra', monto: detIt.monto ? String(detIt.monto) : '', dias: detIt.dias || [P0(detIt.start).getDay()] } }) },
             { name: 'Ver en el tiempo', go: () => set({ sheet: null, tab: 'cal', view: 'Línea', calY: detD.getFullYear(), calM: detD.getMonth() }) }
             , { name: 'Ir a su apartado', go: apGo(detIt) }
@@ -673,6 +673,12 @@ export class Component extends DCLogic {
         };
       }
     }
+    const dc = detIt && detIt.cita ? detIt.cita : null;
+    det.hasCita = !!dc;
+    det.citaRows = dc ? [['Qué es', dc.tipo], ['Unidad médica', dc.unidad], ['Departamento', dc.depto], ['Consultorio', dc.consultorio], ['Médico', dc.medico], ['Turno', dc.turno], ['Folio', dc.folio], ['Estudio', dc.estudio], ['Preparación', dc.prep], ['Trámite', dc.tramite], ['Cómo llegas', dc.traslado], ['Notas', dc.nota]].filter((r) => r[1]).map(([k, v]) => ({ k, v })) : [];
+    det.papeles = dc ? (dc.papeles || []).map((x, i) => ({ t: x.t, ok: !!x.ok, aria: 'Ya tengo: ' + x.t, toggle: () => set({ items: s.items.map((y) => y.id === detIt.id ? { ...y, cita: { ...y.cita, papeles: y.cita.papeles.map((z, j) => j === i ? { ...z, ok: !z.ok } : z) } } : y) }) })) : [];
+    det.hasPapeles = det.papeles.length > 0; det.papelesTxt = det.papeles.filter((x) => x.ok).length + ' de ' + det.papeles.length + ' listos';
+    det.fotos = detIt && detIt.fotos ? detIt.fotos.map((src) => ({ src, ver: () => set({ fotoVer: src }) })) : []; det.hasFotos = det.fotos.length > 0;
     const resOpts = ['Hecho', 'No se pudo', 'Regresar otro día'].map((name) => ({ name, on: s.res === name ? 'on' : '', pick: () => set({ res: name }) }));
     const guardarDet = () => {
       const patch = { sheet: null };
@@ -743,7 +749,7 @@ export class Component extends DCLogic {
     const mariaUp = upOf((it) => it.frente === 'María' && !it.urg, 1)[0];
     const mariaNext = mariaUp ? 'Lo siguiente: ' + mariaUp.title.replace(/ \(ejemplo\)/, '') + ', ' + mariaUp.right : 'Sin citas programadas';
     const INFO = C.info || {};
-    const mariaSecs = [{ name: 'Citas', go: () => { const f = {}; FRENTES.forEach((x) => { f[x] = x === 'María'; }); set({ tab: 'cal', view: 'Mes', filt: f }); } }].concat(Object.keys(INFO).map((k) => ({ name: k, go: () => set({ sheet: 'info', info: k }) })));
+    const mariaSecs = [{ name: 'Citas y trámites', go: () => set({ tab: 'citas', sheet: null }) }].concat(Object.keys(INFO).map((k) => ({ name: k, go: () => set({ sheet: 'info', info: k }) })));
     const progAmbulancia = () => openProg({ title: 'Espera de ambulancia', frente: 'María', kind: 'periodo', durMode: 'tiempo', durN: '7', durU: 'días', cuenta: true, startMode: 'hoy' });
 
     // ---- incapacidades de María ----
@@ -782,6 +788,47 @@ export class Component extends DCLogic {
     const quitarInc = (x) => () => act({ incap: s.incap.map((y) => (y.id === x.id ? { ...y, activo: false } : y)), items: s.items.map((y) => (y.incapId === x.id ? { ...y, activo: false } : y)) }, 'Incapacidad quitada (del ' + fD(x.dIni) + ' al ' + fD(x.dFin) + '). Puedes deshacerlo.');
     const incList = INCS.slice().reverse().map((x) => ({ t: 'Del ' + fD(x.dIni) + ' al ' + fD(x.dFin) + ' · ' + x.dias + (num(x.dias) === 1 ? ' día' : ' días'), sub: 'Expedida el ' + fD(P0(x.expedida)) + (x.folio ? ' · folio ' + x.folio : '') + (x.dFin < TODAY ? ' · ya terminó' : x.dIni > TODAY ? ' · empieza en ' + dd(TODAY, x.dIni) + ' días' : ' · vigente'), color: x.dFin < TODAY ? '#98A2B3' : '#C11574', quitar: quitarInc(x) }));
 
+
+    // ---- citas, estudios y trámites de María ----
+    const CTIPOS = { 'Cita': '#C11574', 'Estudio': '#1570EF', 'Trámite': '#B54708' };
+    const CITAS = s.items.filter((it) => it.cita);
+    const uniq = (arr) => Array.from(new Set(arr.filter((x) => x && String(x).trim()).map((x) => String(x).trim()))).sort((a, b) => a.localeCompare(b, 'es'));
+    const listaUnidades = uniq(CITAS.map((it) => it.cita.unidad)), listaDeptos = uniq(['Medicina familiar', 'Medicina del trabajo', 'Ortopedia', 'Rehabilitación', 'Laboratorio', 'Rayos X', 'Urgencias', 'Trabajo social', 'Oncología'].concat(CITAS.map((it) => it.cita.depto)));
+    const CF0 = (o) => ({ id: null, tipo: 'Cita', fecha: TISO, hora: '', turno: '', unidad: '', depto: '', consultorio: '', medico: '', folio: '', estudio: '', prep: '', tramite: '', papelesTxt: '', traslado: '', nota: '', fotos: [], ...(o || {}) });
+    const cf = CF0(s.cf || {}), cfUp = (o) => set({ cf: { ...cf, ...o } }), cfSet = {};
+    ['fecha', 'hora', 'unidad', 'depto', 'consultorio', 'medico', 'folio', 'estudio', 'prep', 'tramite', 'papelesTxt', 'nota'].forEach((k) => { cfSet[k] = (e) => cfUp({ [k]: e.target.value }); });
+    const citaLugar = (c) => [c.unidad, c.depto, c.consultorio ? 'consultorio ' + c.consultorio : ''].filter(Boolean).join(' · ');
+    const citaTitulo = (c) => c.tipo + ' · ' + (c.tipo === 'Estudio' && c.estudio ? c.estudio : c.tipo === 'Trámite' && c.tramite ? c.tramite : c.depto || c.unidad || 'María');
+    const openCita = (o) => set({ sheet: 'cita', cf: CF0(o) });
+    const editCita = (it) => openCita({ ...it.cita, id: it.id, fecha: it.start, hora: it.hora || '', papelesTxt: (it.cita.papeles || []).map((x) => x.t).join('\n'), fotos: it.fotos || [] });
+    const siguienteCita = (it) => openCita({ tipo: it.cita.tipo, unidad: it.cita.unidad, depto: it.cita.depto, consultorio: it.cita.consultorio, medico: it.cita.medico, traslado: it.cita.traslado, fecha: ISO(addD(TODAY, 7)) });
+    const guardarCita = () => {
+      if (!cf.fecha) { toastErr('Elige la fecha.'); return; }
+      const viejos = cf.id != null ? ((s.items.find((x) => x.id === cf.id) || {}).cita || {}).papeles || [] : [];
+      const papeles = String(cf.papelesTxt || '').split('\n').map((t) => t.trim()).filter(Boolean).map((t) => ({ t, ok: !!(viejos.find((v) => v.t === t) || {}).ok }));
+      const c = { tipo: cf.tipo, turno: cf.turno, unidad: cf.unidad.trim(), depto: cf.depto.trim(), consultorio: cf.consultorio.trim(), medico: cf.medico.trim(), folio: cf.folio.trim(), estudio: cf.estudio.trim(), prep: cf.prep.trim(), tramite: cf.tramite.trim(), papeles, traslado: cf.traslado, nota: cf.nota.trim() };
+      const it = { title: citaTitulo(c), frente: 'María', kind: 'uno', start: cf.fecha, hora: cf.hora, cuenta: true, imp: cf.tipo === 'Trámite', cita: c, fotos: cf.fotos || [], nota: [citaLugar(c), c.folio ? 'folio ' + c.folio : ''].filter(Boolean).join(' · ') };
+      const d = P0(cf.fecha);
+      if (cf.id != null) act({ items: s.items.map((x) => x.id === cf.id ? { ...x, ...it } : x), sheet: null, cf: null }, 'Cambios guardados: ' + it.title, null, cf.id);
+      else act({ items: [...s.items, { ...it, id: s.nextEv }], nextEv: s.nextEv + 1, sheet: null, cf: null, sel: cf.fecha, calY: d.getFullYear(), calM: d.getMonth() }, 'En el calendario: ' + it.title + ', ' + whenTxt(d), null, s.nextEv);
+    };
+    const leerFoto = (e) => {
+      const fs = Array.from((e.target && e.target.files) || []); if (!fs.length) return;
+      fs.forEach((f) => { const rd = new FileReader(); rd.onload = () => { const img = new Image(); img.onload = () => { const k = Math.min(1, 1400 / Math.max(img.width, img.height)), cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); const url = cv.toDataURL('image/jpeg', 0.72); const cur = CF0(this.state.cf || {}); this.setState({ cf: { ...cur, fotos: [...(cur.fotos || []), url] } }); }; img.src = rd.result; }; rd.readAsDataURL(f); });
+    };
+    const cfTipos = Object.keys(CTIPOS).map((name) => ({ name, on: cf.tipo === name ? 'on' : '', pick: () => cfUp({ tipo: name }) }));
+    const cfTurnos = ['Matutino', 'Vespertino', 'Nocturno'].map((name) => ({ name, on: cf.turno === name ? 'on' : '', pick: () => cfUp({ turno: cf.turno === name ? '' : name }) }));
+    const cfTraslados = ['Moto', 'Tren', 'Uber', 'Ambulancia'].map((name) => ({ name, on: cf.traslado === name ? 'on' : '', pick: () => cfUp({ traslado: cf.traslado === name ? '' : name }) }));
+    const cfFotos = (cf.fotos || []).map((src, i) => ({ src, quitar: () => cfUp({ fotos: cf.fotos.filter((_, j) => j !== i) }) }));
+    // pantalla de citas
+    const cTipoSel = s.citaFilt || 'Todo', cLugarSel = s.citaLugar || null;
+    const pasaFiltro = (it) => (cTipoSel === 'Todo' || it.cita.tipo === cTipoSel) && (!cLugarSel || it.cita.unidad === cLugarSel || it.cita.depto === cLugarSel);
+    const citaRow = (it) => { const d = P0(it.start), r = rowOf(it, d); return { ...r, color: CTIPOS[it.cita.tipo] || r.color, sub: (it.hora ? it.hora + ' · ' : '') + (citaLugar(it.cita) || 'sin lugar anotado') + (it.cita.folio ? ' · folio ' + it.cita.folio : ''), right: whenTxt(d), tag: r.tag === 'hecho' ? 'hecho' : dd(TODAY, d) >= 0 ? (dd(TODAY, d) === 0 ? 'es hoy' : 'faltan ' + dd(TODAY, d) + ' días') : 'ya pasó' }; };
+    const CACT = CITAS.filter((it) => it.activo !== false && pasaFiltro(it));
+    const citasProx = CACT.filter((it) => P0(it.start) >= TODAY).sort((a, b) => P0(a.start) - P0(b.start) || String(a.hora).localeCompare(String(b.hora))).map(citaRow);
+    const citasPas = CACT.filter((it) => P0(it.start) < TODAY).sort((a, b) => P0(b.start) - P0(a.start)).map(citaRow);
+    const citaFiltros = ['Todo', 'Cita', 'Estudio', 'Trámite'].map((name) => ({ name: name === 'Todo' ? 'Todo' : name + 's', on: cTipoSel === name ? 'on' : '', pick: () => set({ citaFilt: name }) }));
+    const citaLugares = uniq(CITAS.map((it) => it.cita.unidad).concat(CITAS.map((it) => it.cita.depto))).map((name) => ({ name, on: cLugarSel === name ? 'on' : '', pick: () => set({ citaLugar: cLugarSel === name ? null : name }) }));
     const NI0 = { id: null, name: '', tipo: 'Higiene', qty: '', uso: '', unidad: 'piezas', obs: '' };
     const ni = { ...NI0, ...s.ni }, nv = (k) => (e) => set({ ni: { ...ni, [k]: e.target.value } });
     const INV_TIPOS = ['Higiene', 'Medicamento', 'Curación', 'Alimentación', 'Otro'];
@@ -970,7 +1017,7 @@ export class Component extends DCLogic {
     return {
       themeClass: (dark ? 'oscuro ' : 'claro ') + acMap[acento] + (s.grande ? ' grande' : ''),
       isInicio: t === 'inicio', isCal: t === 'cal', isDinero: t === 'dinero', isEstr: t === 'estr', isSim: t === 'sim', isCuentas: t === 'cuentas', isFrentes: t === 'frentes', isMaria: t === 'maria', isAnaquel: t === 'anaquel', isSub: t === 'sub' && !!sbRaw, isMovs: t === 'movs', isCuenta: t === 'cuenta',
-      nInicio: t === 'inicio' ? 'on' : '', nCal: t === 'cal' ? 'on' : '', nDinero: DIN_TABS.includes(t) || (t === 'sub' && s.sub && s.sub.kind === 'ap') ? 'on' : '', nFrentes: t === 'frentes' || t === 'maria' || t === 'anaquel' || (t === 'sub' && s.sub && s.sub.kind === 'fr') ? 'on' : '',
+      nInicio: t === 'inicio' ? 'on' : '', nCal: t === 'cal' ? 'on' : '', nDinero: DIN_TABS.includes(t) || (t === 'sub' && s.sub && s.sub.kind === 'ap') ? 'on' : '', nFrentes: t === 'frentes' || t === 'maria' || t === 'citas' || t === 'anaquel' || (t === 'sub' && s.sub && s.sub.kind === 'fr') ? 'on' : '',
       goInicio: () => set(nav('inicio')), goCal: () => set(nav('cal')), goDinero: () => set(nav('dinero')), goEstr: () => set(nav('estr')), goFrentes: () => set(nav('frentes')), goMaria: () => set(nav('maria')), goMoto: goSub('ap', 'Moto'), goMovs: () => set(nav('movs')),
       goAnaquel: () => set({ tab: 'anaquel', sheet: null, anaqBack: t === 'anaquel' ? s.anaqBack : t }),
       stop: (e) => { if (e && e.stopPropagation) e.stopPropagation(); }, closeAll: () => set({ sheet: null }),
@@ -1038,6 +1085,10 @@ export class Component extends DCLogic {
         { name: 'Personal', color: COLORS.Personal, status: C.personal.status, open: goSub('fr', 'Personal') }
       ],
       tramites: TRAM.map((tr, i) => ({ ...tr, ...(INCS.length && /incapacidad/i.test(tr.name) ? { color: incEstado.color, next: incEstado.titulo + ' · ' + incEstado.sub } : {}), open: openTram(i) })), mariaSecs, progAmbulancia,
+      hasFotoVer: !!s.fotoVer, fotoVer: s.fotoVer || '', cerrarFoto: () => set({ fotoVer: null }),
+      isCitas: t === 'citas', citasProx, citasPas, hasCitasProx: citasProx.length > 0, noCitasProx: citasProx.length === 0, hasCitasPas: citasPas.length > 0, citaFiltros, citaLugares, hasCitaLugares: citaLugares.length > 1,
+      nuevaCita: () => openCita(), showCita: s.sheet === 'cita', cf, cfSet, cfTipos, cfTurnos, cfTraslados, cfFotos, hasCfFotos: cfFotos.length > 0, leerFoto, guardarCita, cfHead: cf.id != null ? 'Editar' : 'Nueva', cfBtn: cf.id != null ? 'Guardar cambios' : 'Guardar en el calendario',
+      cfEsEstudio: cf.tipo === 'Estudio', cfEsTramite: cf.tipo === 'Trámite', listaUnidades, listaDeptos,
       incEstado, incList, hasIncList: incList.length > 0, openInc, showInc: s.sheet === 'incap', inc, incSet, incResumen, incAviso, hasIncAviso: !!incAviso, guardarInc,
       inv: invSorted, invTop: invSorted.slice(0, 3), invCount: invC.length, bajosTxt, invGroups, invEmpty: invShown.length === 0, invEstados, invTipos,
       primero: primero || {}, hasPrimero: !!primero, invArch, hasInvArch: invArch.length > 0,

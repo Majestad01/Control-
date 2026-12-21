@@ -416,6 +416,21 @@
 </div>
 </sc-if>
 
+<sc-if value="{{isCitas}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:14px">
+<button onClick="{{goMaria}}" class="lnk">‹ María</button>
+<div style="margin-top:-10px"><p class="hint">María</p><h1 style="margin:2px 0 0;font-size:27px;font-weight:700">Citas y trámites</h1></div>
+<button onClick="{{nuevaCita}}" class="btn">+ Nueva cita, estudio o trámite</button>
+<div class="seg"><sc-for list="{{citaFiltros}}" as="f" hint-placeholder-count="4"><button onClick="{{f.pick}}" class="{{f.on}}">{{f.name}}</button></sc-for></div>
+<sc-if value="{{hasCitaLugares}}" hint-placeholder-val="{{ false }}"><div class="fld">Por unidad o departamento<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{citaLugares}}" as="f" hint-placeholder-count="3"><button onClick="{{f.pick}}" class="chip {{f.on}}">{{f.name}}</button></sc-for></div></div></sc-if>
+<p class="lbl">Lo que viene</p>
+<sc-if value="{{noCitasProx}}" hint-placeholder-val="{{ false }}"><div class="tip" style="font-size:14px">Nada programado. Toca "+ Nueva" y llénala con los datos de la hoja del seguro.</div></sc-if>
+<sc-if value="{{hasCitasProx}}" hint-placeholder-val="{{ true }}"><div class="list"><sc-for list="{{citasProx}}" as="e" hint-placeholder-count="3"><button onClick="{{e.open}}" class="li {{e.gl}}" style="opacity:{{e.op}}"><span style="width:10px;height:10px;border-radius:5px;background:{{e.color}};flex:none"></span><span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:500;text-decoration:{{e.deco}}">{{e.title}}</span><span class="hint">{{e.sub}}</span></span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;text-align:right"><span class="hint">{{e.right}}</span><span style="font-size:12px;font-weight:600;color:var(--mut)">{{e.tag}}</span></span></button></sc-for></div></sc-if>
+<sc-if value="{{hasCitasPas}}" hint-placeholder-val="{{ false }}"><p class="lbl">Ya pasaron</p><div class="list" style="background:transparent;border-style:dashed"><sc-for list="{{citasPas}}" as="e" hint-placeholder-count="2"><button onClick="{{e.open}}" class="li {{e.gl}}" style="opacity:{{e.op}}"><span style="width:10px;height:10px;border-radius:5px;background:{{e.color}};flex:none"></span><span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:500;text-decoration:{{e.deco}}">{{e.title}}</span><span class="hint">{{e.sub}}</span></span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;text-align:right"><span class="hint">{{e.right}}</span><span style="font-size:12px;font-weight:600;color:var(--mut)">{{e.tag}}</span></span></button></sc-for></div></sc-if>
+<p class="tip">Toca una para ver todo, marcar los papeles que ya tienes, anotar cómo te fue o crear la siguiente cita con los mismos datos.</p>
+</div>
+</sc-if>
+
 <sc-if value="{{isAnaquel}}" hint-placeholder-val="{{ false }}">
 <div style="display:flex;flex-direction:column;gap:14px">
 <button onClick="{{anaqBack}}" class="lnk">‹ {{anaqBackLbl}}</button>
@@ -469,6 +484,9 @@
 <div class="row" style="justify-content:space-between;align-items:flex-start"><div><p class="hint">{{det.kicker}}</p><h2 style="margin:2px 0 0;font-size:20px">{{det.title}}</h2></div><button onClick="{{closeAll}}" aria-label="Cerrar" class="btn2" style="width:48px;padding:0;flex:none">×</button></div>
 <div class="row" style="gap:6px;flex-wrap:wrap"><sc-for list="{{det.tags}}" as="t" hint-placeholder-count="2"><span class="tag">{{t}}</span></sc-for></div>
 <sc-if value="{{det.hasRule}}" hint-placeholder-val="{{ true }}"><div class="card" style="background:var(--bg);display:flex;flex-direction:column;gap:6px"><p style="margin:0;font-size:14px;line-height:1.45">{{det.rule}}</p><sc-if value="{{det.hasMoney}}" hint-placeholder-val="{{ false }}"><p style="margin:0;font-size:14px;line-height:1.45;font-weight:600">{{det.money}}</p></sc-if><sc-if value="{{det.hasNext}}" hint-placeholder-val="{{ true }}"><p class="hint">Próximas: {{det.next}}</p></sc-if></div></sc-if>
+<sc-if value="{{det.hasCita}}" hint-placeholder-val="{{ false }}"><div class="list" style="background:transparent;border-style:dashed"><sc-for list="{{det.citaRows}}" as="r" hint-placeholder-count="4"><div class="li" style="min-height:44px;justify-content:space-between"><span class="mut" style="font-size:14px">{{r.k}}</span><span style="font-size:14px;font-weight:600;text-align:right">{{r.v}}</span></div></sc-for></div></sc-if>
+<sc-if value="{{det.hasPapeles}}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:6px"><div class="row" style="justify-content:space-between"><p class="lbl">Papeles que llevar</p><span class="hint">{{det.papelesTxt}}</span></div><div class="list"><sc-for list="{{det.papeles}}" as="x" hint-placeholder-count="2"><label class="li" style="min-height:48px"><input type="checkbox" checked="{{x.ok}}" onChange="{{x.toggle}}" aria-label="{{x.aria}}" style="width:24px;height:24px;flex:none"><span style="flex:1;font-size:15px">{{x.t}}</span></label></sc-for></div></div></sc-if>
+<sc-if value="{{det.hasFotos}}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{det.fotos}}" as="f" hint-placeholder-count="1"><button onClick="{{f.ver}}" aria-label="Ver la foto en grande" style="border:0;padding:0;background:none"><img src="{{f.src}}" alt="Foto de la hoja" style="width:120px;height:120px;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:block"></button></sc-for></div></sc-if>
 <sc-if value="{{det.ejemplo}}" hint-placeholder-val="{{ false }}"><p class="hint" style="color:var(--warn)">Es un ejemplo para que veas cómo funciona: tócale Editar y pon tus datos reales.</p></sc-if>
 <sc-if value="{{det.canExtras}}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:8px"><p class="lbl">Fechas especiales: exámenes, entregas</p>
 <sc-if value="{{det.hasExtras}}" hint-placeholder-val="{{ false }}"><div class="list"><sc-for list="{{det.extras}}" as="x" hint-placeholder-count="1"><div class="li" style="min-height:48px"><span style="width:10px;height:10px;border-radius:5px;border:2px solid var(--ink);box-sizing:border-box;flex:none"></span><span style="flex:1;font-size:14px">{{x.t}}<br><span class="hint">{{x.sub}}</span></span><button onClick="{{x.quitar}}" class="btn2 sm">Quitar</button></div></sc-for></div></sc-if>
@@ -601,6 +619,29 @@
 </div></div>
 </sc-if>
 
+<sc-if value="{{showCita}}" hint-placeholder-val="{{ false }}">
+<div class="sheet" onClick="{{closeAll}}"><div class="panel" onClick="{{stop}}">
+<div class="row" style="justify-content:space-between"><div><p class="hint">María</p><h2 style="margin:2px 0 0;font-size:19px">{{cfHead}}</h2></div><button onClick="{{closeAll}}" aria-label="Cerrar" class="btn2" style="width:48px;padding:0;flex:none">×</button></div>
+<div class="fld">¿Qué es?<div class="seg"><sc-for list="{{cfTipos}}" as="k" hint-placeholder-count="3"><button onClick="{{k.pick}}" class="{{k.on}}">{{k.name}}</button></sc-for></div></div>
+<div class="row" style="gap:8px;align-items:flex-end"><label class="fld" style="flex:1.3">Fecha<input type="date" class="inp" value="{{cf.fecha}}" onChange="{{cfSet.fecha}}"></label><label class="fld" style="flex:1">Hora<input type="time" class="inp" value="{{cf.hora}}" onChange="{{cfSet.hora}}"></label></div>
+<div class="fld">Turno<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{cfTurnos}}" as="f" hint-placeholder-count="3"><button onClick="{{f.pick}}" class="chip {{f.on}}">{{f.name}}</button></sc-for></div></div>
+<p class="lbl" style="margin-top:4px">De la hoja del seguro</p>
+<label class="fld">Unidad médica<input class="inp" list="dl-unidades" placeholder="Ej. UMF 20, HGZ 1" value="{{cf.unidad}}" onChange="{{cfSet.unidad}}"></label>
+<datalist id="dl-unidades"><sc-for list="{{listaUnidades}}" as="u" hint-placeholder-count="2"><option value="{{u}}"></option></sc-for></datalist>
+<label class="fld">Departamento o especialidad<input class="inp" list="dl-deptos" placeholder="Ej. Ortopedia, Medicina del trabajo" value="{{cf.depto}}" onChange="{{cfSet.depto}}"></label>
+<datalist id="dl-deptos"><sc-for list="{{listaDeptos}}" as="u" hint-placeholder-count="2"><option value="{{u}}"></option></sc-for></datalist>
+<div class="row" style="gap:8px;align-items:flex-end"><label class="fld" style="flex:1">Consultorio<input class="inp" placeholder="Ej. 4" value="{{cf.consultorio}}" onChange="{{cfSet.consultorio}}"></label><label class="fld" style="flex:1.4">Folio<input class="inp" placeholder="como viene en la hoja" value="{{cf.folio}}" onChange="{{cfSet.folio}}"></label></div>
+<label class="fld">Médico (opcional)<input class="inp" placeholder="Nombre del médico" value="{{cf.medico}}" onChange="{{cfSet.medico}}"></label>
+<sc-if value="{{cfEsEstudio}}" hint-placeholder-val="{{ false }}"><label class="fld">Qué estudio<input class="inp" placeholder="Ej. rayos X de cadera, laboratorio" value="{{cf.estudio}}" onChange="{{cfSet.estudio}}"></label><label class="fld">Preparación<input class="inp" placeholder="Ej. 8 horas de ayuno, llevar muestra" value="{{cf.prep}}" onChange="{{cfSet.prep}}"></label></sc-if>
+<sc-if value="{{cfEsTramite}}" hint-placeholder-val="{{ false }}"><label class="fld">Qué se tramita<input class="inp" placeholder="Ej. ST-4, pensión" value="{{cf.tramite}}" onChange="{{cfSet.tramite}}"></label><label class="fld">Papeles que hay que llevar (uno por renglón)<textarea rows="3" class="inp" placeholder="INE&#10;Carnet&#10;Copia del dictamen" value="{{cf.papelesTxt}}" onChange="{{cfSet.papelesTxt}}"></textarea></label></sc-if>
+<div class="fld">¿Cómo llegas?<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{cfTraslados}}" as="f" hint-placeholder-count="4"><button onClick="{{f.pick}}" class="chip {{f.on}}">{{f.name}}</button></sc-for></div></div>
+<label class="fld">Notas<textarea rows="2" class="inp" placeholder="Lo que haga falta recordar" value="{{cf.nota}}" onChange="{{cfSet.nota}}"></textarea></label>
+<label class="btn2" style="display:flex;align-items:center;justify-content:center;gap:8px;position:relative"><input type="file" accept="image/*" class="file" onChange="{{leerFoto}}">+ Foto de la hoja</label>
+<sc-if value="{{hasCfFotos}}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{cfFotos}}" as="f" hint-placeholder-count="1"><div style="position:relative"><img src="{{f.src}}" alt="Foto de la hoja" style="width:96px;height:96px;object-fit:cover;border-radius:10px;border:1px solid var(--line)"><button onClick="{{f.quitar}}" aria-label="Quitar foto" style="position:absolute;top:-8px;right:-8px;width:32px;height:32px;border-radius:16px;border:0;background:var(--ink);color:var(--sf);font-size:16px">×</button></div></sc-for></div></sc-if>
+<button onClick="{{guardarCita}}" class="btn">{{cfBtn}}</button>
+</div></div>
+</sc-if>
+
 <sc-if value="{{showInc}}" hint-placeholder-val="{{ false }}">
 <div class="sheet" onClick="{{closeAll}}"><div class="panel" onClick="{{stop}}">
 <div class="row" style="justify-content:space-between"><div><p class="hint">María</p><h2 style="margin:2px 0 0;font-size:19px">Registrar incapacidad</h2></div><button onClick="{{closeAll}}" aria-label="Cerrar" class="btn2" style="width:48px;padding:0;flex:none">×</button></div>
@@ -690,6 +731,8 @@
 <button onClick="{{bvBlanco}}" class="btn2">Empezar en blanco</button>
 </div></div>
 </sc-if>
+
+<sc-if value="{{hasFotoVer}}" hint-placeholder-val="{{ false }}"><div onClick="{{cerrarFoto}}" role="dialog" aria-label="Foto" style="position:absolute;inset:0;z-index:8;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;padding:12px"><img src="{{fotoVer}}" alt="Foto de la hoja en grande" style="max-width:100%;max-height:100%;object-fit:contain"><button onClick="{{cerrarFoto}}" aria-label="Cerrar foto" style="position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;width:48px;height:48px;border-radius:24px;border:0;background:#fff;color:#111;font-size:22px">×</button></div></sc-if>
 
 <sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}">
 <div role="status" style="position:absolute;left:12px;right:12px;bottom:88px;z-index:6;background:#16181D;color:#F2F2F4;border-radius:14px;padding:8px 8px 8px 14px;display:flex;align-items:center;gap:8px;box-shadow:0 6px 20px rgba(0,0,0,.25)">
