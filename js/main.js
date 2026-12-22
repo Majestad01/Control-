@@ -3,7 +3,7 @@ import { crearPlantilla } from './plantilla.js';
 import { Component, GUARDAR, ESTADO_VACIO, CFG0, migrar } from './logica.js';
 import { cargarEstado, guardarEstado, agregarRespaldo, listarRespaldos, leerRespaldo, pedirQueNoSeBorre } from './almacen.js';
 
-export const VERSION = '1.7.1 · ajustar saldo con el banco';
+export const VERSION = '1.8.0 · cortes de la tarjeta';
 const raiz = document.getElementById('app');
 const pintarPlantilla = crearPlantilla(document.getElementById('tpl'));
 

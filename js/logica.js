@@ -11,7 +11,7 @@ const PF0 = () => ({ id: null, title: '', frente: 'María', kind: 'uno', startMo
 
 
 // Lo que la app guarda en el teléfono (lo demás es de la pantalla y no se guarda).
-export const GUARDAR = ['incap', 'items', 'nextEv', 'cuentas', 'tdc', 'tdcMsi', 'moto', 'recibo', 'recibos', 'reciboMonto', 'inicial', 'guardado', 'gastos', 'inv', 'nextId', 'estrategias', 'estrActiva', 'bandeja', 'done', 'filt', 'cards', 'temaLocal', 'acentoLocal', 'grande', 'log', 'cfg', 'tramEst', 'migr'];
+export const GUARDAR = ['incap', 'items', 'nextEv', 'cuentas', 'tdc', 'tdcMsi', 'moto', 'recibo', 'recibos', 'reciboMonto', 'inicial', 'guardado', 'gastos', 'inv', 'nextId', 'estrategias', 'estrActiva', 'bandeja', 'done', 'filt', 'cards', 'temaLocal', 'acentoLocal', 'grande', 'log', 'cfg', 'tramEst', 'migr', 'tdcFechas'];
 // Configuración: textos y números de cada persona. Vienen en el archivo de datos, no en el código.
 export const CFG0 = () => ({
   limite: 0, corteTxt: 'por anotar', pagoTxt: 'por anotar', anualidad: 'por anotar', anualidadSub: '', tardio: 'por anotar', tardioSub: '',
@@ -24,7 +24,7 @@ export const CFG0 = () => ({
 export const ESTADO_VACIO = () => ({
   items: [], nextEv: 1, cuentas: { 'Débito': 0, 'Efectivo': 0, 'Dinero reunido': 0, 'Dinero de María': 0, 'Dinero guardado': 0 }, tdc: 0, tdcMsi: 0, moto: 0, recibo: 0, reciboMonto: 0, recibos: [],
   inicial: { fecha: TISO, cuentas: { 'Débito': 0, 'Efectivo': 0, 'Dinero reunido': 0, 'Dinero de María': 0, 'Dinero guardado': 0 } }, guardado: { donde: '', origen: '' },
-  incap: [], tramEst: {}, migr: 0, gastos: [], inv: [], nextId: 1, estrategias: [], estrActiva: null, bandeja: [], done: {},
+  incap: [], tramEst: {}, migr: 0, tdcFechas: null, gastos: [], inv: [], nextId: 1, estrategias: [], estrActiva: null, bandeja: [], done: {},
   filt: {}, cards: { urgente: true, semana: true, cuenta: true, maria: true, dinero: true }, temaLocal: null, acentoLocal: null, grande: false, log: []
 });
 const UI0 = () => ({
@@ -431,7 +431,7 @@ export class Component extends DCLogic {
           }
         }
         else if (m <= 0) err = 'Escribe el monto.';
-        else if (op.tipo === 'gasto') err = take(op.de, m);
+        else if (op.tipo === 'gasto') { err = take(op.de, m); if (!err && op.de === 'Tarjeta' && (parseInt(op.meses, 10) || 0) > 1) w.msi += m; }
         else if (op.tipo === 'ingreso') {
           if (op.veces === 'Cada mes') { const n = Math.max(1, parseInt(op.meses, 10) || 1); extra = { n }; nota = 'Hoy no cambia nada: te entran ' + fmt0(m) + ' cada mes por ' + n + ' meses a ' + op.a + ' (' + fmt0(m * n) + ' en total).'; }
           else w.cu[op.a] += m;
@@ -533,14 +533,78 @@ export class Component extends DCLogic {
     const grDias = invC.filter((a) => a.gasto !== 'ojo' && a.d < 999).sort((p, q) => p.d - q.d).map((a) => ({ name: a.name, dias: a.d < 1 ? 'hoy' : Math.floor(a.d) + (Math.floor(a.d) === 1 ? ' día' : ' días'), w: Math.max(2, Math.min(100, (a.d / 60) * 100)) + '%', color: a.color, estado: a.d <= 3 ? 'urgente' : a.d <= 10 ? 'pronto' : 'bien' }));
     const grSin = invC.filter((a) => a.gasto !== 'ojo' && a.d >= 999).map((a) => a.name).join(', ');
 
+    // ---- cortes de la tarjeta de crédito (día de corte y de pago los pone la persona) ----
+    const TF = s.tdcFechas || null, diaC = TF ? parseInt(TF.corte, 10) || 0 : 0, diaP = TF ? parseInt(TF.pago, 10) || 0 : 0, hayTF = diaC > 0 && diaP > 0;
+    const ultDia = (y, m) => new Date(y, m + 1, 0).getDate();
+    const corteD = (k) => { const y = Math.floor(k / 12), m = k % 12; return new Date(y, m, Math.min(diaC, ultDia(y, m))); };
+    const pagoD = (k) => { let y = Math.floor(k / 12), m = k % 12; if (diaP <= diaC) { m++; if (m > 11) { m = 0; y++; } } return new Date(y, m, Math.min(diaP, ultDia(y, m))); };
+    const corteK = (d) => { const k = d.getFullYear() * 12 + d.getMonth(); return d.getDate() > Math.min(diaC, ultDia(d.getFullYear(), d.getMonth())) ? k + 1 : k; };
+    const kHoy = hayTF ? corteK(TODAY) : 0;
+    const corteTxtK = (k) => 'corte del ' + fD(corteD(k)) + ' · pagas a más tardar el ' + fD(pagoD(k));
+    const esCompraTdc = (g) => g.de === 'Tarjeta' && (g.tipo === 'gasto' || g.tipo === 'mover' || g.tipo === 'ajuste');
+    const PFde = (g) => g.tipo === 'ajuste' ? g.monto : Math.abs(g.monto) + (g.tipo === 'mover' ? num(g.comision) : 0);
+    const queDe = (g) => String(g.concepto || '').replace(/^Compra: /, '').replace(/ a \d+ meses$/, '').toLowerCase();
+    const legItemDe = (g) => g.estrId && g.meses == null && / a \d+ meses$/.test(g.concepto || '') ? s.items.find((it) => it.estrId === g.estrId && it.msi && it.activo !== false && String(it.title).toLowerCase() === queDe(g) + ' · mensualidad') || null : null;
+    const mesesDe = (g) => {
+      if (g.tipo !== 'gasto') return null;
+      const PF = PFde(g);
+      if (g.meses != null) { const n = parseInt(g.meses, 10) || 0; return n > 1 ? { n, mens: num(g.mens) || Math.round(PF / n * 100) / 100 } : null; }
+      const mm = g.estrId && (g.concepto || '').match(/ a (\d+) meses$/); if (!mm) return null;
+      const n = parseInt(mm[1], 10), it = legItemDe(g); return { n, mens: it ? num(it.monto) : Math.round(PF / n * 100) / 100, item: it };
+    };
+    const tdcCargos = () => {
+      if (!hayTF) return [];
+      const out = [], linked = new Set();
+      s.gastos.filter(esCompraTdc).forEach((g) => {
+        const k0 = corteK(P0(g.fecha || TISO)) + (g.corteAj || 0), mm = mesesDe(g), go = openRep('mov', g.id), dTxt = 'del ' + fD(P0(g.fecha || TISO));
+        if (mm && mm.item) linked.add(mm.item.id);
+        if (mm) for (let i = 0; i < mm.n; i++) out.push({ k: k0 + i, monto: mm.mens, title: g.concepto, sub: 'mensualidad ' + (i + 1) + ' de ' + mm.n + ' · compra ' + dTxt, go });
+        else out.push({ k: k0, monto: PFde(g), title: g.concepto, sub: (g.tipo === 'ajuste' ? 'ajuste ' : g.tipo === 'mover' ? 'le pediste a la tarjeta ' : 'compra ') + dTxt + (g.corteAj ? ' · la moviste de corte' : ''), go });
+      });
+      occList(TODAY, corteD(kHoy + 1), (it) => it.paga === 'Tarjeta' && !linked.has(it.id)).forEach((o) => out.push({ k: corteK(o.d), monto: num(o.it.monto), title: o.it.title, sub: 'programado para el ' + fD(o.d), go: openDet(o.it, o.d), prog: true }));
+      return out;
+    };
+    const tfSug = () => { const n = (t) => { const m = String(t || '').match(/\d+/); return m ? m[0] : ''; }; const ic = s.items.find((x) => x.id === IDS.corte), ip = s.items.find((x) => x.id === IDS.pagoTdc); return { corte: TF ? String(TF.corte) : (ic && ic.diasMes) || n(C.corteTxt), pago: TF ? String(TF.pago) : (ip && ip.diasMes) || n(C.pagoTxt) }; };
+    const tf = { ...tfSug(), edit: !hayTF, ...(s.tf || {}) };
+    const tfSet = { corte: (e) => set({ tf: { ...tf, corte: e.target.value } }), pago: (e) => set({ tf: { ...tf, pago: e.target.value } }) };
+    const tfGuardar = () => { const c = parseInt(tf.corte, 10), p = parseInt(tf.pago, 10); if (!(c >= 1 && c <= 31) || !(p >= 1 && p <= 31)) { toastErr('Escribe el día de corte y el día de pago (de 1 a 31).'); return; } act({ tdcFechas: { corte: c, pago: p }, tf: null }, 'Fechas de la tarjeta guardadas: corte día ' + c + ', pago día ' + p); };
+    const cortesVista = () => {
+      if (!hayTF) return [];
+      const all = tdcCargos(), grp = (k, name) => { const rows = all.filter((x) => x.k === k).sort((a, b) => (a.prog ? 1 : 0) - (b.prog ? 1 : 0)); const tot = rows.reduce((a, r) => a + r.monto, 0); return { name, sub: 'Cierra el ' + fD(corteD(k)) + ' · pagas a más tardar el ' + fD(pagoD(k)), total: fmt(tot), hasRows: rows.length > 0, noRows: rows.length === 0, rows: rows.map((r) => ({ title: r.title, sub: r.sub, v: fmt(r.monto), c: r.prog ? 'var(--mut)' : (r.monto < 0 ? OK : 'inherit'), go: r.go })) }; };
+      const out = [];
+      if (pagoD(kHoy - 1) >= TODAY) out.push(grp(kHoy - 1, 'Corte que ya cerró (falta pagarlo)'));
+      out.push(grp(kHoy, 'Este corte'), grp(kHoy + 1, 'Siguiente corte'));
+      return out;
+    };
+    // corregir una compra ya guardada: fecha, contado o a meses, y corte
+    const openCc = (g) => () => { const mm = mesesDe(g); set({ sheet: 'cc', cc: { id: g.id, fecha: g.fecha || TISO, forma: mm ? 'meses' : 'contado', meses: mm ? String(mm.n) : '', mens: mm ? String(mm.mens) : '', aj: g.corteAj || 0 } }); };
+    const ccG = s.cc ? s.gastos.find((x) => x.id === s.cc.id) : null, cc = s.cc || {};
+    const ccUp = (o) => set({ cc: { ...cc, ...o } });
+    const ccSet = { fecha: (e) => ccUp({ fecha: e.target.value }), meses: (e) => ccUp({ meses: e.target.value, mens: '' }), mens: (e) => ccUp({ mens: e.target.value }) };
+    const ccK = ccG && hayTF ? corteK(P0(cc.fecha || TISO)) + (cc.aj || 0) : 0;
+    const ccFormas = [['contado', 'De una vez'], ['meses', 'A meses']].map(([k, name]) => ({ name, on: cc.forma === k ? 'on' : '', pick: () => ccUp({ forma: k }) }));
+    const ccAjs = [[-1, 'Corte anterior'], [0, 'El que toca'], [1, 'Siguiente corte']].map(([k, name]) => ({ name, on: (cc.aj || 0) === k ? 'on' : '', pick: () => ccUp({ aj: k }) }));
+    const ccGuardar = () => {
+      if (!ccG) return;
+      const PF = PFde(ccG), n = parseInt(cc.meses, 10) || 0, aMeses = ccG.tipo === 'gasto' && cc.forma === 'meses';
+      if (aMeses && n < 2) { toastErr('Escribe a cuántos meses (2 o más).'); return; }
+      const antes = mesesDe(ccG), g2 = { ...ccG, fecha: cc.fecha || ccG.fecha, corteAj: cc.aj || 0 };
+      if (ccG.tipo === 'gasto') { g2.meses = aMeses ? n : 0; g2.mens = aMeses ? (num(cc.mens) || Math.round(PF / n * 100) / 100) : 0; g2.concepto = String(ccG.concepto || '').replace(/ a \d+ meses$/, aMeses ? ' a ' + n + ' meses' : ''); }
+      const patch = { sheet: null, cc: null, gastos: s.gastos.map((x) => x.id === ccG.id ? g2 : x) };
+      if (ccG.tipo === 'gasto') { const d = (aMeses ? PF : 0) - (antes ? PF : 0); if (Math.abs(d) > 0.004) patch.tdcMsi = Math.max(0, Math.round((MSI0 + d) * 100) / 100); }
+      if (antes && antes.item) patch.items = s.items.map((x) => x.id === antes.item.id ? { ...x, activo: false } : x);
+      act(patch, hayTF ? 'Acomodada: entra en el ' + corteTxtK(corteK(P0(g2.fecha)) + g2.corteAj).replace(' · ', ' y la ') : 'Compra corregida');
+    };
+
     // ---- hoja de movimientos (gasto, ingreso, mover, pago, ajuste) ----
-    const MF0 = { tipo: 'gasto', monto: '', fecha: TISO, concepto: '', de: 'Débito', medio: 'Digital', frente: 'María', a: 'Débito', origen: 'Clases', comision: '', tasa: '', deuda: 'Tarjeta', quinc: false, motivo: '' };
+    const MF0 = { tipo: 'gasto', monto: '', fecha: TISO, concepto: '', de: 'Débito', medio: 'Digital', frente: 'María', a: 'Débito', origen: 'Clases', comision: '', tasa: '', deuda: 'Tarjeta', quinc: false, motivo: '', forma: 'contado', meses: '', mens: '' };
     const openMf = (tipo, extra) => () => set({ sheet: 'mf', files: [], mf: { ...MF0, tipo, ...(tipo === 'mover' || tipo === 'pago' ? { de: 'Dinero reunido' } : {}), ...(tipo === 'pago' && extra && extra.deuda === 'Moto' ? { monto: String(s.reciboMonto) } : {}), ...(extra || {}) } });
     const mf = { ...MF0, ...(s.mf || {}) };
     const mfUp = (o) => set({ mf: { ...mf, ...o } });
-    const mfSet = {}; ['monto', 'fecha', 'concepto', 'de', 'a', 'comision', 'tasa'].forEach((k) => { mfSet[k] = (e) => mfUp({ [k]: e.target.value }); });
+    const mfSet = {}; ['monto', 'fecha', 'concepto', 'de', 'a', 'comision', 'tasa', 'meses', 'mens'].forEach((k) => { mfSet[k] = (e) => mfUp({ [k]: e.target.value }); });
     const mfPedir = mf.tipo === 'mover' && mf.de === 'Tarjeta';
-    const mfOp = mf.tipo === 'pago' ? { tipo: 'pago', monto: mf.monto, de: mf.de, a: mf.deuda } : mf.tipo === 'gasto' ? { tipo: 'gasto', monto: mf.monto, de: mf.de } : mf.tipo === 'ingreso' ? { tipo: 'ingreso', monto: mf.monto, a: mf.a } : mf.tipo === 'mover' ? { tipo: 'mover', monto: mf.monto, de: mf.de, a: mf.a, comision: mf.comision, tasa: mf.tasa } : { tipo: 'ajuste', monto: mf.monto, de: mf.de };
+    const mfMeses = mf.de === 'Tarjeta' && mf.forma === 'meses' ? (parseInt(mf.meses, 10) || 0) : 0;
+    const mfOp = mf.tipo === 'pago' ? { tipo: 'pago', monto: mf.monto, de: mf.de, a: mf.deuda } : mf.tipo === 'gasto' ? { tipo: 'gasto', monto: mf.monto, de: mf.de, meses: mfMeses } : mf.tipo === 'ingreso' ? { tipo: 'ingreso', monto: mf.monto, a: mf.a } : mf.tipo === 'mover' ? { tipo: 'mover', monto: mf.monto, de: mf.de, a: mf.a, comision: mf.comision, tasa: mf.tasa } : { tipo: 'ajuste', monto: mf.monto, de: mf.de };
     const mfRun = runOps([mfOp], BASE), mfR = mfRun.res[0];
     const mfVacio = mf.tipo === 'ajuste' ? String(mf.monto).trim() === '' : num(mf.monto) <= 0;
     // ajuste: diferencia contra lo anotado y si es a favor o en contra
@@ -567,12 +631,13 @@ export class Component extends DCLogic {
     const mfGuardar = () => {
       if (mfVacio) { toastErr('Escribe el monto.'); return; }
       if (!mfR.ok) { toastErr('No se puede: ' + mfR.err); return; }
+      if (mf.tipo === 'gasto' && mf.de === 'Tarjeta' && mf.forma === 'meses' && mfMeses < 2) { toastErr('Escribe a cuántos meses (2 o más).'); return; }
       if (mf.tipo === 'ajuste' && ajCero) { toastErr('No hay diferencia: lo anotado ya coincide con el banco.'); return; }
       const st = mfRun.st, m = num(mf.monto), fecha = mf.fecha || TISO;
       const patch = { sheet: null, files: [], cuentas: st.cuentas, tdc: st.tdc, moto: st.moto, tdcMsi: st.tdcMsi };
       const medio = mf.tipo === 'gasto' && conMedio(mf.de) ? mf.medio : '';
       let mov, msg, cele = null;
-      if (mf.tipo === 'gasto') { mov = mkMov({ tipo: 'gasto', monto: -m, concepto: mf.concepto || 'Gasto', de: mf.de, medio, frente: mf.frente, fecha, files: s.files }, mfR); msg = 'Gasto de ' + fmt0(m) + ' guardado (' + ctaName(mf.de) + (medio ? ' ' + medio.toLowerCase() : '') + ')'; }
+      if (mf.tipo === 'gasto') { mov = mkMov({ tipo: 'gasto', monto: -m, concepto: mf.concepto || 'Gasto', de: mf.de, medio, frente: mf.frente, fecha, files: s.files, ...(mf.de === 'Tarjeta' ? { meses: mfMeses, mens: mfMeses ? (num(mf.mens) || Math.round(m / mfMeses * 100) / 100) : 0 } : {}) }, mfR); msg = 'Gasto de ' + fmt0(m) + ' guardado (' + ctaName(mf.de) + (medio ? ' ' + medio.toLowerCase() : '') + ')'; }
       else if (mf.tipo === 'ingreso') { mov = mkMov({ tipo: 'ingreso', monto: m, concepto: mf.concepto || mf.origen, origen: mf.origen, a: mf.a, fecha }, mfR); msg = 'Ingreso de ' + fmt0(m) + ' guardado'; cele = { title: '¡Entró dinero!', line: '+' + fmt0(m) + ' de ' + mf.origen.toLowerCase() + ' · llegó a ' + mf.a, color: '#079455' }; }
       else if (mf.tipo === 'mover') { mov = mkMov({ tipo: 'mover', monto: m, concepto: mfPedir ? 'Pedí a la tarjeta' : 'Moví dinero', de: mf.de, a: mf.a, comision: mfPedir ? num(mf.comision) : 0, tasa: mfPedir ? num(mf.tasa) : 0, fecha }, mfR); msg = mfPedir ? 'Pediste ' + fmt0(m) + ' a la tarjeta: ahora ' + debeTxt(st.tdc) : 'Moviste ' + fmt0(m) + ' de ' + mf.de + ' a ' + mf.a; }
       else if (mf.tipo === 'pago' && mf.deuda === 'Moto') {
@@ -631,7 +696,7 @@ export class Component extends DCLogic {
         cargosLbl: isCr ? 'Suscripciones, cargos fijos y compras a meses' : 'Cargos fijos y lo que llega aquí', cargosVacio: isG ? 'El dinero guardado no tiene cargos.' : 'Ninguno asignado. En la ficha de un pago, Editar › "Con qué se paga".',
         cargos: cargos.map((it) => { const nx = nextOcc(it); return { title: it.title, color: colorOf(it), sub: ruleTxt(it).split(' · ')[0] + (it.medio ? ' · tarjeta ' + it.medio.toLowerCase() : '') + (it.msi ? ' · a meses' : ''), amt: (it.dinero === 'ingreso' ? '+' : '−') + fmt0(num(it.monto)), right: nx ? whenTxt(nx) : '', open: openDet(it, nx) }; }),
         hasCargos: cargos.length > 0, noCargos: cargos.length === 0, movs: movs.map(movView), hasMovs: movs.length > 0, noMovs: movs.length === 0,
-        hasDetalle: isCr, detalle: openRep('tdc') };
+        hasDetalle: isCr, detalle: openRep('tdc'), isCr, hayTF, tfEdit: isCr && tf.edit, tfVer: isCr && !tf.edit, tfTxt: hayTF ? 'Corte el día ' + diaC + ' · pago a más tardar el día ' + diaP : '', tfCambiar: () => set({ tf: { ...tf, edit: true } }), tfCancel: hayTF ? () => set({ tf: null }) : null, tfHasCancel: hayTF, cortes: isCr ? cortesVista() : [], sinTF: isCr && !hayTF };
     })();
     const movF = s.movFilt || 'Todo';
     const movSel = s.gastos.filter((g) => movF === 'Todo' || (movF === 'Entradas' && g.tipo === 'ingreso') || (movF === 'Salidas' && (g.tipo === 'gasto' || g.tipo === 'pago')) || (movF === 'Entre cuentas' && g.tipo === 'mover') || (movF === 'Ajustes' && g.tipo === 'ajuste'));
@@ -1409,8 +1474,10 @@ export class Component extends DCLogic {
         if (pedir) { det.push(R('Comisión', g.comision ? fmt(g.comision) : 'sin anotar', { c: WARN })); det.push(R('Interés anual', g.tasa ? g.tasa + '%' : 'sin anotar', { sub: g.tasa ? 'aprox. ' + fmt(g.monto * g.tasa / 100 / 12) + ' al mes mientras no lo pagues' : 'anótalo para saber cuánto te cuesta' })); }
         if (g.files && g.files.length) det.push(R('Ticket', g.files.join(', ')));
         if (es) det.push(R('Viene de la estrategia', es.nombre, { go: openRep('estr', es.id), chev: '›' }));
+        const mmG = mesesDe(g); if (mmG) det.push(R('A meses', mmG.n + ' meses de ' + fmt(mmG.mens)));
+        if (esCompraTdc(g) && hayTF) det.push(R('Entra en el', corteTxtK(corteK(P0(g.fecha || TISO)) + (g.corteAj || 0))));
         rep = { ...rep, kicker: 'Movimiento · ' + (pedir ? 'deuda nueva' : TIPON[g.tipo].toLowerCase()), title: g.concepto, hasBig: true, big: v.montoTxt, bigC: v.color, sub: v.meta,
-          secs: [SEC('Detalles', det), SEC('Qué cambió', (g.ef || []).map((e) => { const r = efRow(e); return R(r.k, r.a + ' → ' + r.b, { c: r.c, dot: r.c }); }))].filter((x) => x.rows.length), notes: g.nota ? [g.nota] : [] };
+          secs: [SEC('Detalles', det), SEC('Qué cambió', (g.ef || []).map((e) => { const r = efRow(e); return R(r.k, r.a + ' → ' + r.b, { c: r.c, dot: r.c }); }))].filter((x) => x.rows.length), notes: g.nota ? [g.nota] : [], actions: esCompraTdc(g) ? [{ name: 'Acomodar en su corte (fecha, meses o corte)', cls: 'btn2', go: openCc(g) }] : [] };
       } else rep = { ...rep, title: 'Movimiento', notes: ['Este movimiento ya no existe (lo deshiciste).'] };
     }
     if (RK === 'recibos') {
@@ -1493,6 +1560,13 @@ export class Component extends DCLogic {
       movFiltros, movList: movSel.map(movView), movNone: movSel.length === 0, movHas: movSel.length > 0,
       movEntro: fmt0(s.gastos.filter((g) => g.tipo === 'ingreso').reduce((a, g) => a + g.monto, 0)), movSalio: fmt0(s.gastos.filter((g) => g.tipo === 'gasto' || g.tipo === 'pago').reduce((a, g) => a - g.monto, 0)),
       openGasto: openMf('gasto'), openIngreso: openMf('ingreso'), openMover: openMf('mover'),
+      mfEsTdc: mf.tipo === 'gasto' && mf.de === 'Tarjeta', mfEsMeses: mf.tipo === 'gasto' && mf.de === 'Tarjeta' && mf.forma === 'meses',
+      mfFormas: [['contado', 'De una vez'], ['meses', 'A meses']].map(([k, name]) => ({ name, on: mf.forma === k ? 'on' : '', pick: () => mfUp({ forma: k }) })),
+      mfMensTxt: mfMeses > 1 && num(mf.monto) > 0 ? 'Serían ' + fmt(Math.round(num(mf.monto) / mfMeses * 100) / 100) + ' al mes. Si el banco te dice otra cantidad (con intereses), escríbela.' : 'Escribe a cuántos meses.',
+      mfCorteTxt: hayTF ? 'Entra en el ' + corteTxtK(corteK(P0(mf.fecha || TISO))) + (mf.forma === 'meses' && mfMeses > 1 ? ' (la primera mensualidad)' : '') + '.' : 'Pon tu día de corte y de pago en la tarjeta de crédito para saber en qué corte entra.',
+      tf, tfSet, tfGuardar, showCc: s.sheet === 'cc' && !!ccG, cc, ccSet, ccFormas, ccAjs, ccGuardar, ccTitle: ccG ? ccG.concepto : '', ccMonto: ccG ? fmt(Math.abs(PFde(ccG))) : '', ccEsGasto: !!ccG && ccG.tipo === 'gasto', ccEsMeses: !!ccG && ccG.tipo === 'gasto' && cc.forma === 'meses',
+      ccMensTxt: ccG && (parseInt(cc.meses, 10) || 0) > 1 ? 'Serían ' + fmt(Math.round(PFde(ccG) / parseInt(cc.meses, 10) * 100) / 100) + ' al mes. Si el banco te dice otra cantidad, escríbela.' : 'Escribe a cuántos meses.',
+      ccCorteTxt: !ccG ? '' : hayTF ? 'Entra en el ' + corteTxtK(ccK) + ((cc.aj || 0) ? ' (la moviste a mano)' : '') + '.' : 'Pon tu día de corte y de pago en la tarjeta de crédito para acomodarla.',
       showMf: s.sheet === 'mf', mf, mfSet, mfTipos, mfTitle, mfHint, mfMontoLbl, mfBtn, mfNoAjuste: mf.tipo !== 'ajuste', mfEsAjuste: mf.tipo === 'ajuste', ajCta: ajCr ? 'Tarjeta de crédito' : ctaName(mf.de), ajHasDif: mf.tipo === 'ajuste' && !mfVacio && mfR.ok, ajTxt, ajColor: ajCero ? 'var(--mut)' : (ajFav ? OK : RED), ajMotivos,
       mfEsGasto: mf.tipo === 'gasto', mfEsIngreso: mf.tipo === 'ingreso', mfEsMover: mf.tipo === 'mover', mfEsPedir: mfPedir, mfEsPago: mf.tipo === 'pago', mfEsMoto: mf.tipo === 'pago' && mf.deuda === 'Moto',
       mfMedioShow: mf.tipo === 'gasto' && conMedio(mf.de), mfMedios, mfFrentes, mfOrigenes, mfDeudas, mfAtajos,
