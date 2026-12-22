@@ -286,10 +286,14 @@ export class Component extends DCLogic {
     const UNO = (n) => { const r = Math.round(n * 2) / 2, e = Math.floor(r); return r - e === 0.5 ? (e ? e + '½' : '½') : String(Math.round(n * 100) / 100); };
     const plural = (w, n) => (n === 1 ? w : /[aeiouáéó]$/.test(w) ? w + 's' : w + 'es');
     const ENV = ['caja', 'paquete', 'frasco', 'bolsa'];
-    const un1 = (u, n) => (n <= 1 && u !== 'ml' ? String(u).replace(/s$/, '') : u);
-    const usoDe = (a) => (a.gasto === 'horario' ? (a.dosis || []).reduce((t, x) => t + num(x.c), 0) : num(a.uso));
+    const un1 = (u, n) => (n > 0 && n <= 1 && u !== 'ml' ? String(u).replace(/s$/, '') : u);
+    const NIVELES = [['Lleno', 30], ['A la mitad', 15], ['Queda poco', 3], ['Se acabó', 0]];
+    const AHORA = new Date();
+    const tomasNDe = (a) => (a.tomasN || []).slice().sort((p, q) => (p.t < q.t ? 1 : -1));
+    const usoNec = (a) => { const ts = tomasNDe(a); if (!ts.length) return 0; const f0 = new Date(ts[ts.length - 1].t), dias = Math.max(1, Math.min(14, (AHORA - f0) / 86400000)), desde = AHORA - dias * 86400000; return ts.filter((x) => new Date(x.t) >= desde).reduce((t, x) => t + num(x.c), 0) / dias; };
+    const usoDe = (a) => (a.gasto === 'horario' ? (a.dosis || []).reduce((t, x) => t + num(x.c), 0) : a.gasto === 'necesita' ? usoNec(a) : a.gasto === 'ojo' ? 0 : num(a.uso));
     const consumoDe = (a) => {
-      if (a.gasto === 'horario' || !a.qtyF) return 0;
+      if ((a.gasto && a.gasto !== 'uso') || !a.qtyF) return 0;
       const f0 = P0(a.qtyF), n = dd(f0, TODAY), us = a.usos || {}, u = num(a.uso); let t = 0;
       for (let i = 0; i <= n; i++) { const k = ISO(addD(f0, i)), an = num(us[k]); t += i === 0 || i === n ? an : Math.max(u, an); }
       return t;
@@ -301,21 +305,45 @@ export class Component extends DCLogic {
     };
     const updInv = (id, f) => s.inv.map((x) => (x.id === id ? { ...x, ...f(x) } : x));
     const invC = s.inv.filter((a) => a.activo !== false && !a.porComprar).map((a) => {
-      const uso = usoDe(a), est = Math.max(0, num(a.qty) - consumoDe(a));
-      const d = uso > 0 ? est / uso : 999, color = d <= 3 ? RED : (d <= 10 ? WARN : OK);
+      const uso = usoDe(a), est = Math.max(0, num(a.qty) - consumoDe(a)), esOjo = a.gasto === 'ojo', esNec = a.gasto === 'necesita', esConteo = a.gasto === 'conteo';
+      const nivel = a.nivel || 'Lleno', bajoMin = esConteo && num(a.min) > 0 && est <= num(a.min);
+      const d = esOjo ? (NIVELES.find((x) => x[0] === nivel) || NIVELES[0])[1] : bajoMin ? Math.min(2, uso > 0 ? est / uso : 2) : uso > 0 ? est / uso : 999, color = d <= 3 ? RED : (d <= 10 ? WARN : OK);
+      // cuando lo necesita: última toma, lo de 24 h y límites opcionales
+      const ts = esNec ? tomasNDe(a) : [], ult = ts[0] || null, en24 = ts.filter((x) => AHORA - new Date(x.t) <= 86400000).reduce((t, x) => t + num(x.c), 0);
+      const hDesde = ult ? (AHORA - new Date(ult.t)) / 3600000 : null;
+      const fTxt = (t) => { const f = new Date(t), d0 = new Date(f.getFullYear(), f.getMonth(), f.getDate()); return whenTxt(d0) + ' ' + String(f.getHours()).padStart(2, '0') + ':' + String(f.getMinutes()).padStart(2, '0'); };
+      const avisoDe = (c) => { const now = new Date(), hDesde = ult ? (now - new Date(ult.t)) / 3600000 : null, en24 = ts.filter((x) => now - new Date(x.t) <= 86400000).reduce((t, x) => t + num(x.c), 0); const m = []; if (num(a.minH) > 0 && hDesde != null && hDesde < num(a.minH)) m.push('Apenas van ' + (hDesde < 1 ? Math.round(hDesde * 60) + ' min' : UNO(Math.floor(hDesde * 2) / 2) + ' h') + ' desde la última (pusiste mínimo ' + UNO(num(a.minH)) + ' h)'); if (num(a.max24) > 0 && en24 + c > num(a.max24)) m.push('Con esta serían ' + UNO(en24 + c) + ' en 24 h (pusiste máximo ' + UNO(num(a.max24)) + ')'); return m.join('. '); };
+      const registrarNec = (c) => {
+        const t = ISO(new Date()) + 'T' + hhmm(), junto = (a.junto || []).filter((j) => j && j.id != null && num(j.c) > 0);
+        let inv = s.inv.map((x) => (x.id === a.id ? { ...x, qty: Math.max(0, num(x.qty) - c), tomasN: [...(x.tomasN || []), { id: Date.now(), t, c }].slice(-80) } : x));
+        junto.forEach((j) => { inv = inv.map((x) => (x.id === j.id ? { ...x, qty: Math.max(0, num(x.qty) - num(j.c)) } : x)); });
+        const jTxt = junto.map((j) => { const y = s.inv.find((x) => x.id === j.id); return y ? UNO(num(j.c)) + ' ' + un1(y.unidad || 'piezas', num(j.c)) + ' de ' + y.name : ''; }).filter(Boolean).join(' y ');
+        act({ inv, necAviso: null }, (a.btnTxt || 'Le di') + ': ' + a.name + ' ' + UNO(c) + ' a las ' + hhmm() + (jTxt ? ', también ' + jTxt : '') + '. Quedan ' + qtyTxtDe(a, Math.max(0, est - c)) + '.');
+      };
+      const opc = (a.opc && a.opc.length ? a.opc : [1]).map(num).filter((x) => x > 0);
+      const necAv = s.necAviso && s.necAviso.id === a.id ? s.necAviso : null;
       const upd = (patch) => set({ inv: s.inv.map((x) => x.id === a.id ? { ...x, ...patch } : x) });
       const stp = a.unidad === 'ml' ? 50 : 1;
       const hoyUsos = num((a.usos || {})[TISO]), btnTxt = a.btnTxt || (/pa[ñn]al/i.test(a.name) ? 'Cambié pañal' : 'Usé 1');
       const diasSinContar = a.qtyF ? dd(P0(a.qtyF), TODAY) : 0;
-      return { ...a, gl: gl.inv, uso, est, dias: d >= 999 ? '—' : Math.floor(d), diasLbl: d >= 999 ? 'sin uso' : (Math.floor(d) === 1 ? 'día' : 'días'), hasObs: !!a.obs,
+      return { ...a, gl: gl.inv, uso, est, dias: esOjo ? '' : d >= 999 ? '—' : Math.floor(d), diasLbl: esOjo ? '' : d >= 999 ? (esConteo || esNec ? 'sin datos' : 'sin uso') : (Math.floor(d) === 1 ? 'día' : 'días'), hasObs: !!a.obs,
         editar: () => set({ sheet: 'insumo', ni: niDe(a) }), d, color, left: d >= 999 ? 'sin consumo' : (d < 1 ? 'se acaba hoy' : 'para ' + Math.floor(d) + ' días'), pct: Math.max(4, Math.min(100, d / 30 * 100)) + '%',
-        qtyTxt: qtyTxtDe(a, est), usoTxt: a.gasto === 'horario' ? (a.dosis || []).map((x) => UNO(num(x.c)) + ' a las ' + x.h).join(', ') || 'sin horarios' : UNO(uso) + ' ' + (a.cuenta === 'solopaq' ? plural('paquete', uso) : un1(a.unidad, uso)) + ' al día, aprox.',
+        qtyTxt: esOjo ? nivel : qtyTxtDe(a, est), usoTxt: esOjo ? 'a ojo, sin contar' : esNec ? 'cuando lo necesita' + (num(a.minH) > 0 ? ' · mínimo ' + UNO(num(a.minH)) + ' h entre tomas' : '') + (num(a.max24) > 0 ? ' · máximo ' + UNO(num(a.max24)) + ' en 24 h' : '') : esConteo ? 'por conteo' : a.gasto === 'horario' ? (a.dosis || []).map((x) => UNO(num(x.c)) + ' a las ' + x.h).join(', ') || 'sin horarios' : UNO(uso) + ' ' + (a.cuenta === 'solopaq' ? plural('paquete', uso) : un1(a.unidad, uso)) + ' al día, aprox.',
         ariaMenos: 'Quitar ' + stp + ' de ' + a.name, ariaMas: 'Agregar ' + stp + ' a ' + a.name,
         menos: () => upd({ qty: Math.max(0, num(a.qty) - stp) }), mas: () => upd({ qty: num(a.qty) + stp }),
         togglePedido: () => upd({ ped: !a.ped }), pedOn: a.ped ? 'on' : '', pedLabel: a.ped ? 'En pedido ✓' : (d <= 5 ? '¿Al pedido?' : 'Al pedido'),
         hasBtnUso: a.gasto !== 'horario' && !!a.btnUso, btnTxt, hoyTxt: 'Hoy: ' + UNO(hoyUsos) + ' · promedio ' + UNO(num(a.uso)),
         usar: () => act({ inv: updInv(a.id, (x) => ({ usos: { ...(x.usos || {}), [TISO]: num((x.usos || {})[TISO]) + 1 } })) }, btnTxt + ' · hoy van ' + UNO(hoyUsos + 1) + '. Quedan ' + qtyTxtDe(a, Math.max(0, est - 1)) + '.'),
-        sinContar: diasSinContar >= 7 && !(a.pregF && a.pregF > TISO), diasSinContar };
+        sinContar: !esOjo && diasSinContar >= 7 && !(a.pregF && a.pregF > TISO), diasSinContar,
+        esOjo, noOjo: !esOjo, esNec, esConteo, bajoMin,
+        niveles: NIVELES.map(([name]) => ({ name, on: nivel === name ? 'on' : '', pick: () => act({ inv: updInv(a.id, () => ({ nivel: name, ...(name === 'Queda poco' || name === 'Se acabó' ? { ped: true } : {}) })) }, a.name + ': ' + name.toLowerCase() + (name === 'Queda poco' || name === 'Se acabó' ? '. Lo puse en el pedido.' : '.')) })),
+        necBtns: opc.map((c) => ({ name: (a.btnTxt || 'Le di') + (opc.length > 1 || c !== 1 ? ' ' + UNO(c) : ''), dar: () => { const m = avisoDe(c); if (m) set({ necAviso: { id: a.id, c, msg: m } }); else registrarNec(c); } })),
+        necInfo: ult ? 'Última: ' + fTxt(ult.t) + ' (' + UNO(num(ult.c)) + ') · en 24 h: ' + UNO(en24) : 'Todavía no anotas ninguna',
+        hasNecAviso: !!necAv, necAvisoTxt: necAv ? necAv.msg + '. ¿Sí se la diste?' : '', necSi: () => necAv && registrarNec(necAv.c), necNo: () => set({ necAviso: null }),
+        necHist: ts.slice(0, 4).map((x) => ({ t: UNO(num(x.c)) + ' · ' + fTxt(x.t), hora: x.t.slice(11, 16), setHora: (e) => { const v = e.target.value; if (!v) return; act({ inv: updInv(a.id, (y) => ({ tomasN: (y.tomasN || []).map((z) => (z.id === x.id ? { ...z, t: z.t.slice(0, 11) + v } : z)) })) }, 'Hora corregida: ' + a.name + ' a las ' + v); },
+          quitar: () => { let inv = s.inv.map((y) => (y.id === a.id ? { ...y, qty: num(y.qty) + num(x.c), tomasN: (y.tomasN || []).filter((z) => z.id !== x.id) } : y)); (a.junto || []).forEach((j) => { inv = inv.map((y) => (y.id === j.id ? { ...y, qty: num(y.qty) + num(j.c) } : y)); }); act({ inv }, 'Quitada: ' + a.name + ' de ' + fTxt(x.t) + '. Se regresó al anaquel.'); } })),
+        hasNecHist: ts.length > 0,
+        minTxt: esConteo ? (num(a.min) > 0 ? (bajoMin ? 'Ya llegó al mínimo (' + UNO(num(a.min)) + '): toca comprar' : 'Mínimo: ' + UNO(num(a.min))) : 'Sin mínimo') + (uso > 0 ? ' · gastas ' + UNO(Math.round(uso * 10) / 10) + ' al día según tus conteos' : ' · con tus conteos calcula cuánto gastas') : '' };
     });
     const invSorted = invC.slice().sort((x, y) => x.d - y.d);
     const pedidoItems = s.inv.filter((a) => a.activo !== false && (a.ped || a.porComprar)).map((a) => invC.find((x) => x.id === a.id) || { ...a, qtyTxt: 'sin datos todavía', est: 0 });
@@ -331,7 +359,7 @@ export class Component extends DCLogic {
       if (String(cq.n).trim() === '' && String(cq.p).trim() === '') { toastErr('Escribe cuántos quedan.'); return; }
       const dias = a.qtyF ? dd(P0(a.qtyF), TODAY) : 0;
       let uso = num(a.uso), nota = '';
-      if (a.gasto !== 'horario' && dias >= 3) { const rate = (num(a.qty) - ans) / dias; if (rate > 0) { uso = Math.round(((uso + rate) / 2) * 10) / 10; nota = ' Tu promedio quedó en ' + UNO(uso) + ' al día.'; } }
+      if ((!a.gasto || a.gasto === 'uso' || a.gasto === 'conteo') && dias >= 3) { const rate = (num(a.qty) - ans) / dias; if (rate > 0) { uso = Math.round((uso > 0 ? (uso + rate) / 2 : rate) * 10) / 10; nota = a.gasto === 'conteo' ? ' Según tus conteos gastas ' + UNO(uso) + ' al día.' : ' Tu promedio quedó en ' + UNO(uso) + ' al día.'; } }
       const dif = ans - a.est;
       act({ inv: updInv(a.id, (x) => ({ qty: ans, qtyF: TISO, usos: { [TISO]: 0 }, uso, pregF: null })), cq: null, sheet: s.sheet === 'contar' ? null : s.sheet }, a.name + ': quedan ' + qtyTxtDe(a, ans) + (Math.abs(dif) >= 0.5 ? ' (la cuenta decía ' + qtyTxtDe(a, a.est) + ')' : ', la cuenta estaba bien') + '.' + nota);
     };
@@ -452,7 +480,7 @@ export class Component extends DCLogic {
       const monto = num(s.pc.monto);
       const bought = pedidoItems.filter((a) => s.pedSel[a.id] !== false);
       if (!bought.length) return;
-      const inv = s.inv.map((x) => { const b = bought.find((y) => y.id === x.id); if (!b) return x; const c = num(s.pedQty[x.id]) * (x.cuenta === 'paq' && num(x.paq) > 0 ? num(x.paq) : 1); return x.porComprar ? { ...x, qty: c, qtyF: TISO, usos: {}, porComprar: false, ped: false, gasto: x.gasto || 'uso' } : { ...x, qty: num(x.qty) + c, ped: false }; });
+      const inv = s.inv.map((x) => { const b = bought.find((y) => y.id === x.id); if (!b) return x; const c = num(s.pedQty[x.id]) * (x.cuenta === 'paq' && num(x.paq) > 0 ? num(x.paq) : 1); if (x.gasto === 'ojo') return { ...x, nivel: 'Lleno', ped: false, porComprar: false }; return x.porComprar ? { ...x, qty: c, qtyF: TISO, usos: {}, porComprar: false, ped: false, gasto: x.gasto || 'uso' } : { ...x, qty: num(x.qty) + c, ped: false }; });
       const patch = { inv, pedQty: {}, pedSel: {}, pc: { monto: '', de: s.pc.de }, sheet: null };
       if (monto > 0) {
         const r = runOps([{ tipo: 'gasto', monto, de: s.pc.de }], BASE), x = r.res[0];
@@ -1159,14 +1187,14 @@ export class Component extends DCLogic {
       } }));
     const egFiltros = ['Todo', 'Solicitud', 'Cita', 'Estudio', 'Trámite'].map((name) => ({ name: name === 'Todo' ? 'Todo' : name === 'Solicitud' ? 'Solic.' : name + 's', on: egFiltSel === name ? 'on' : '', pick: () => set({ eg: { ...eg, filt: name } }) }));
     const egTitulo = !eg ? '' : eg.modo === 'antes' ? 'Va antes de: ' + (egPara ? egPara.title : '') : eg.modo === 'sigue' ? 'Sigue después de: ' + (egPara ? egPara.title : '') : 'Para: ' + ((TRAM[eg.para] || {}).name || '');
-    const NI0 = { id: null, name: '', tipo: 'Higiene', qty: '', uso: '', unidad: 'piezas', obs: '', cuenta: 'pz', envase: 'caja', paq: '', qtyP: '', gasto: 'uso', dosis: [], btnUso: false, btnTxt: '', porComprar: false };
-    const niDe = (a) => { const pq = a.cuenta === 'paq' && num(a.paq) > 0 ? num(a.paq) : 0, est = Math.max(0, num(a.qty) - consumoDe(a)), full = pq ? Math.floor((est + 1e-9) / pq) : 0; return { ...NI0, id: a.id, name: a.name, tipo: a.tipo, qty: a.porComprar ? '' : String(Math.round((est - full * pq) * 100) / 100), qtyP: pq ? String(full) : '', uso: String(a.uso || ''), unidad: a.unidad || 'piezas', obs: a.obs || '', cuenta: a.cuenta || (a.porComprar ? 'solopaq' : 'pz'), envase: a.envase || 'caja', paq: a.paq ? String(a.paq) : '', gasto: a.gasto || 'uso', dosis: (a.dosis || []).map((x) => ({ h: x.h, c: String(x.c) })), btnUso: !!a.btnUso, btnTxt: a.btnTxt || '', porComprar: !!a.porComprar }; };
+    const NI0 = { id: null, name: '', tipo: 'Higiene', qty: '', uso: '', unidad: 'piezas', obs: '', cuenta: 'pz', envase: 'caja', paq: '', qtyP: '', gasto: 'uso', dosis: [], btnUso: false, btnTxt: '', porComprar: false, opc: ['1'], minH: '', max24: '', juntoId: '', juntoC: '', min: '', nivel: 'Lleno' };
+    const niDe = (a) => { const pq = a.cuenta === 'paq' && num(a.paq) > 0 ? num(a.paq) : 0, est = Math.max(0, num(a.qty) - consumoDe(a)), full = pq ? Math.floor((est + 1e-9) / pq) : 0; return { ...NI0, id: a.id, name: a.name, tipo: a.tipo, qty: a.porComprar ? '' : String(Math.round((est - full * pq) * 100) / 100), qtyP: pq ? String(full) : '', uso: String(a.uso || ''), unidad: a.unidad || 'piezas', obs: a.obs || '', cuenta: a.cuenta || (a.porComprar ? 'solopaq' : 'pz'), envase: a.envase || 'caja', paq: a.paq ? String(a.paq) : '', gasto: a.gasto || 'uso', dosis: (a.dosis || []).map((x) => ({ h: x.h, c: String(x.c) })), btnUso: !!a.btnUso, btnTxt: a.btnTxt || '', porComprar: !!a.porComprar, opc: (a.opc && a.opc.length ? a.opc : [1]).map(String), minH: a.minH ? String(a.minH) : '', max24: a.max24 ? String(a.max24) : '', juntoId: a.junto && a.junto[0] ? String(a.junto[0].id) : '', juntoC: a.junto && a.junto[0] ? String(a.junto[0].c) : '', min: a.min ? String(a.min) : '', nivel: a.nivel || 'Lleno' }; };
     const ni = { ...NI0, ...s.ni }, nv = (k) => (e) => set({ ni: { ...ni, [k]: e.target.value } }), niUp = (o) => set({ ni: { ...ni, ...o } });
     const INV_TIPOS = ['Higiene', 'Medicamento', 'Curación', 'Alimentación', 'Otro'];
     const niTipos = INV_TIPOS.map((name) => ({ name, on: ni.tipo === name ? 'on' : '', pick: () => set({ ni: { ...ni, tipo: name, ...(name === 'Medicamento' && !ni.id && ni.gasto === 'uso' && !ni.uso ? { gasto: 'horario', unidad: 'pastillas', cuenta: 'paq', dosis: ni.dosis.length ? ni.dosis : [{ h: '08:00', c: '1' }] } : {}) } }) }));
     const niCuentas = [['Por piezas', 'pz'], ['Caja o paquete y piezas', 'paq'], ['Solo por paquete', 'solopaq']].map(([name, v]) => ({ name, on: ni.cuenta === v ? 'on' : '', pick: () => niUp({ cuenta: v }) }));
     const niEnvases = ENV.map((name) => ({ name, on: ni.envase === name ? 'on' : '', pick: () => niUp({ envase: name }) }));
-    const niGastos = [['Uso aproximado al día', 'uso'], ['Por horario (pastillas)', 'horario']].map(([name, v]) => ({ name, on: ni.gasto === v ? 'on' : '', pick: () => niUp({ gasto: v, ...(v === 'horario' && !ni.dosis.length ? { dosis: [{ h: '08:00', c: '1' }] } : {}) }) }));
+    const niGastos = [['Uso diario aproximado', 'uso'], ['Por horario', 'horario'], ['Cuando lo necesita', 'necesita'], ['Por conteo', 'conteo'], ['A ojo', 'ojo']].map(([name, v]) => ({ name, on: ni.gasto === v ? 'on' : '', pick: () => niUp({ gasto: v, ...(v === 'horario' && !ni.dosis.length ? { dosis: [{ h: '08:00', c: '1' }] } : {}) }) }));
     const niDosis = ni.dosis.map((x, i) => ({ h: x.h, c: x.c, setH: (e) => niUp({ dosis: ni.dosis.map((y, j) => (j === i ? { ...y, h: e.target.value } : y)) }), cants: ['½', '1', '1½', '2'].map((name) => { const v = name === '½' ? '0.5' : name === '1½' ? '1.5' : name; return { name, on: String(num(x.c)) === String(num(v)) ? 'on' : '', pick: () => niUp({ dosis: ni.dosis.map((y, j) => (j === i ? { ...y, c: v } : y)) }) }; }), quitar: () => niUp({ dosis: ni.dosis.filter((_, j) => j !== i) }) }));
     const niPaqN = num(ni.paq), niTotal = (ni.cuenta === 'paq' && niPaqN > 0 ? num(ni.qtyP) * niPaqN : 0) + num(ni.qty);
     const niTotalTxt = ni.cuenta === 'paq' && niPaqN > 0 ? 'En total: ' + UNO(niTotal) + ' ' + ni.unidad : '';
@@ -1175,7 +1203,9 @@ export class Component extends DCLogic {
       const dosis = ni.gasto === 'horario' ? ni.dosis.filter((x) => x.h).map((x) => ({ h: x.h, c: num(x.c) || 1 })).sort((p, q) => hm(p.h) - hm(q.h)) : [];
       if (ni.gasto === 'horario' && !dosis.length) { toastErr('Agrega al menos un horario, o elige "uso aproximado".'); return; }
       const prev = ni.id != null ? s.inv.find((x) => x.id === ni.id) : null;
-      const data = { name: ni.name.trim(), tipo: ni.tipo, qty: niTotal, qtyF: TISO, usos: { [TISO]: 0 }, uso: ni.gasto === 'horario' ? dosis.reduce((t, x) => t + x.c, 0) : num(ni.uso), unidad: ni.cuenta === 'solopaq' ? 'paquetes' : ni.unidad, obs: ni.obs, cuenta: ni.cuenta, envase: ni.envase, paq: ni.cuenta === 'paq' ? niPaqN : 0, gasto: ni.gasto, dosis, btnUso: ni.gasto === 'uso' && !!ni.btnUso, btnTxt: ni.btnTxt.trim(), porComprar: false };
+      const opcN = ni.opc.map(num).filter((x) => x > 0).sort((p, q) => p - q), jId = ni.juntoId !== '' ? Number(ni.juntoId) : null;
+      const extra = { opc: opcN.length ? opcN : [1], minH: num(ni.minH), max24: num(ni.max24), junto: ni.gasto === 'necesita' && jId != null && num(ni.juntoC) > 0 ? [{ id: jId, c: num(ni.juntoC) }] : [], min: num(ni.min), nivel: ni.nivel };
+      const data = { ...extra, name: ni.name.trim(), tipo: ni.tipo, qty: niTotal, qtyF: TISO, usos: { [TISO]: 0 }, uso: ni.gasto === 'horario' ? dosis.reduce((t, x) => t + x.c, 0) : ni.gasto === 'uso' ? num(ni.uso) : prev ? num(prev.uso) : 0, unidad: ni.cuenta === 'solopaq' ? 'paquetes' : ni.unidad, obs: ni.obs, cuenta: ni.cuenta, envase: ni.envase, paq: ni.cuenta === 'paq' ? niPaqN : 0, gasto: ni.gasto, dosis, btnUso: ni.gasto === 'uso' && !!ni.btnUso, btnTxt: ni.btnTxt.trim(), porComprar: false };
       if (prev && prev.porComprar && niTotal === 0 && !String(ni.qty).trim()) { data.porComprar = true; data.ped = true; }
       if (prev) act({ inv: s.inv.map((x) => x.id === ni.id ? { ...x, ...data, ...(data.porComprar ? {} : { ped: prev.porComprar ? false : x.ped }) } : x), ni: NI0, sheet: null }, 'Cambios guardados: ' + data.name);
       else act({ inv: [...s.inv, { id: s.nextId, ...data, ped: false }], nextId: s.nextId + 1, ni: NI0, sheet: null, tab: 'anaquel' }, data.name + ' agregado al anaquel');
@@ -1450,8 +1480,11 @@ export class Component extends DCLogic {
       primero: primero || {}, hasPrimero: !!primero, invArch, hasInvArch: invArch.length > 0,
       anaqBack: () => set({ tab: anaqBackTab, sheet: null }), anaqBackLbl: ANB[anaqBackTab] || 'Atrás',
       showInsumo: s.sheet === 'insumo', openInsumo: () => set({ sheet: 'insumo', ni: NI0 }), ni, niTipos, niName: nv('name'), niQty: nv('qty'), niUso: nv('uso'), niUnidad: nv('unidad'), niObs: nv('obs'), guardarInsumo, quitarInsumo,
-      niCuentas, niEnvases, niGastos, niDosis, niAddDosis: () => niUp({ dosis: [...ni.dosis, { h: '20:00', c: '1' }] }), niEsPaq: ni.cuenta === 'paq', niEsSoloPaq: ni.cuenta === 'solopaq', niNoSoloPaq: ni.cuenta !== 'solopaq', niEsHorario: ni.gasto === 'horario', niEsUso: ni.gasto !== 'horario', niTotalTxt, hasNiTotal: !!niTotalTxt, niPaq: nv('paq'), niQtyP: nv('qtyP'), niBtnTxt: nv('btnTxt'),
-      niQtyLbl: ni.cuenta === 'paq' ? (ni.unidad === 'piezas' ? 'Piezas' : ni.unidad.replace(/^./, (x) => x.toUpperCase())) + ' sueltas' : ni.cuenta === 'solopaq' ? 'Paquetes que hay' : 'Cuántos hay', niUsoLbl: ni.cuenta === 'solopaq' ? 'Paquetes al día (aprox.)' : 'Se usan al día (aprox.)', niEnvLbl: 'Cuántas ' + ni.unidad + ' trae cada ' + ni.envase, niEnvsLbl: plural(ni.envase, 2).replace(/^./, (x) => x.toUpperCase()) + (/a$/.test(ni.envase) ? ' completas' : ' completos'),
+      niCuentas, niEnvases, niGastos, niEsNec: ni.gasto === 'necesita', niEsConteo: ni.gasto === 'conteo', niEsOjo: ni.gasto === 'ojo', niConCant: ni.gasto !== 'ojo', niMinH: nv('minH'), niMax24: nv('max24'), niMin: nv('min'), niJuntoC: nv('juntoC'), niJuntoId: nv('juntoId'),
+      niOpc: ['½', '1', '1½', '2'].map((name) => { const v = name === '½' ? '0.5' : name === '1½' ? '1.5' : name, on = ni.opc.some((x) => num(x) === num(v)); return { name, on: on ? 'on' : '', pick: () => niUp({ opc: on ? ni.opc.filter((x) => num(x) !== num(v)) : [...ni.opc, v] }) }; }),
+      niNiveles: NIVELES.map(([name]) => ({ name, on: ni.nivel === name ? 'on' : '', pick: () => niUp({ nivel: name }) })),
+      niJuntos: s.inv.filter((x) => x.activo !== false && !x.porComprar && x.id !== ni.id).map((x) => ({ v: String(x.id), name: x.name + ' (' + (x.unidad || 'piezas') + ')' })), niDosis, niAddDosis: () => niUp({ dosis: [...ni.dosis, { h: '20:00', c: '1' }] }), niEsPaq: ni.cuenta === 'paq', niEsSoloPaq: ni.cuenta === 'solopaq', niNoSoloPaq: ni.cuenta !== 'solopaq', niEsHorario: ni.gasto === 'horario', niEsUso: ni.gasto === 'uso', niTotalTxt, hasNiTotal: !!niTotalTxt, niPaq: nv('paq'), niQtyP: nv('qtyP'), niBtnTxt: nv('btnTxt'),
+      niQtyLbl: ni.cuenta === 'paq' ? (ni.unidad === 'piezas' ? 'Piezas' : ni.unidad.replace(/^./, (x) => x.toUpperCase())) + ' sueltas' : ni.cuenta === 'solopaq' ? 'Paquetes que hay' : 'Cuántos hay', niBtnLbl: ni.gasto === 'necesita' ? 'Qué dice el botón' : 'Qué dice el botón', niBtnPh2: /salbut|nebul/i.test(ni.name) ? 'Nebulicé' : 'Le di', niUsoLbl: ni.cuenta === 'solopaq' ? 'Paquetes al día (aprox.)' : 'Se usan al día (aprox.)', niEnvLbl: 'Cuántas ' + ni.unidad + ' trae cada ' + ni.envase, niEnvsLbl: plural(ni.envase, 2).replace(/^./, (x) => x.toUpperCase()) + (/a$/.test(ni.envase) ? ' completas' : ' completos'),
       niBtnOpts: [['Sí, con botón', true], ['No hace falta', false]].map(([name, v]) => ({ name, on: !!ni.btnUso === v ? 'on' : '', pick: () => niUp({ btnUso: v }) })), niBtnPh: /pa[ñn]al/i.test(ni.name) ? 'Cambié pañal' : 'Ej. Usé 1',
       porComprar, hasPorComprar: porComprar.length > 0, showPcx: s.sheet === 'pcx', openPcx: () => set({ sheet: 'pcx', pcx: null }), pcx, pcxTipos, pcxCuentas, pcxName: (e) => set({ pcx: { ...pcx, name: e.target.value } }), guardarPcx,
       tomasHoy, hasTomas: tomasHoy.length > 0, tomasResumen, todoDado, hasTomasPend: tomasPend.length > 0,
