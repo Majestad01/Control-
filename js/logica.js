@@ -402,6 +402,7 @@ export class Component extends DCLogic {
     const efRow = (e) => { const debt = ['Tarjeta', 'TdcMes', 'TdcMsi', 'Moto'].includes(e.k), d = e.b - e.a, good = debt ? d < 0 : d > 0; return { k: efLbl(e.k), a: fmt0(e.a), b: fmt0(e.b), c: Math.abs(d) < 0.5 ? 'var(--mut)' : (good ? OK : RED) }; };
     const PF_OF = (st) => num(st.precio) * (1 - Math.min((st.asoc ? 10 : 0) + num(st.extra), 90) / 100);
     const mensOf = (PF, n, tasa, ci) => { const r = num(tasa) / 100 / 12; return ci && r > 0 ? PF * r / (1 - Math.pow(1 + r, -n)) : PF / n; };
+    const APP_URL = (typeof location !== 'undefined' ? location.origin + location.pathname.replace(/index\.html$/, '') : '');
     const toastErr = (msg) => set({ toast: { id: Date.now(), msg, prev: {} } });
     const hayOf = (cu) => HAYK.reduce((a, k) => a + (cu[k] || 0), 0);
     const MSI0 = s.tdcMsi ?? 0, pagoMes = Math.max(0, s.tdc - MSI0);
@@ -1413,6 +1414,17 @@ export class Component extends DCLogic {
         { name: 'Texto grande', sub: 'todo más grande y fácil de tocar', mark: s.grande ? '✓' : '', pick: () => set({ grande: !s.grande }), color: 'transparent' },
         { name: 'Tema: ' + tema, sub: 'toca para cambiar a ' + (dark ? 'claro' : 'oscuro'), mark: '', pick: () => set({ temaLocal: dark ? 'Claro' : 'Oscuro' }), color: 'transparent' },
         { name: 'Color: ' + acento, sub: 'toca para probar otro', mark: '', pick: () => { const o = ['Índigo', 'Verde', 'Coral', 'Grafito']; set({ acentoLocal: o[(o.indexOf(acento) + 1) % 4] }); }, color: 'transparent' },
+        { name: 'Configuración', sub: 'copiar el enlace de la app, respaldo de tus datos, historial', mark: '›', pick: () => set({ sheet: 'config' }), color: 'transparent' }
+      ];
+    }
+    if (s.sheet === 'config') {
+      sheetTitle = 'Configuración'; sheetHint = 'El enlace abre la app en cualquier teléfono o computadora, pero tus datos no viajan con él: viven solo en este teléfono. Para tenerlos en otro aparato, guarda tus datos en un archivo aquí y cárgalo allá.';
+      sheetItems = [
+        { name: s.linkCopiado ? 'Enlace copiado ✓' : 'Copiar el enlace de la app', sub: APP_URL + ' · para pegarlo en WhatsApp, notas o tu correo', mark: '⧉', pick: () => {
+          const ok = () => { set({ linkCopiado: true, toast: { id: Date.now(), msg: 'Enlace copiado. Ya lo puedes pegar donde quieras.', prev: {} } }); setTimeout(() => this.setState({ linkCopiado: false }), 3000); };
+          const manual = () => set({ toast: { id: Date.now(), msg: 'No se pudo copiar solo. Mantén presionado este enlace para copiarlo: ' + APP_URL, prev: {} } });
+          try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(APP_URL).then(ok, manual); else manual(); } catch (e) { manual(); }
+        }, color: 'transparent' },
         { name: 'Historial de cambios', sub: 'cada cambio guarda un respaldo; puedes volver atrás', mark: '›', pick: () => { set({ sheet: 'hist' }); if (this.props.cargarRespaldos) this.props.cargarRespaldos(); }, color: 'transparent' },
         { name: 'Guardar mis datos en un archivo', sub: 'para guardarlo en Drive, WhatsApp o tu correo', mark: '↓', pick: () => this.props.exportar && this.props.exportar(), color: 'transparent' },
         { name: 'Cargar un archivo de datos', sub: 'tus datos iniciales o un respaldo; antes se guarda lo de ahora', mark: '↑', pick: () => this.props.importar && this.props.importar(), color: 'transparent' },
@@ -1654,8 +1666,8 @@ export class Component extends DCLogic {
       grItems: grItems.map((a) => ({ name: a.name, on: grSel && grSel.id === a.id ? 'on' : '', pick: () => set({ grItem: a.id, grBar: null }) })), grPers: ['Semana', 'Mes'].map((name) => ({ name: name === 'Semana' ? 'Por semana' : 'Por mes', on: grPer === name ? 'on' : '', pick: () => set({ grPer: name, grBar: null }) })),
       showExport: s.showExport, toggleExport: () => set({ showExport: !s.showExport }), exportLabel: s.showExport ? 'Ocultar lista' : 'Ver lista', exportTxt, copiarPedido, copiarLabel: s.copied ? 'Copiado ✓' : 'Copiar para WhatsApp',
       showBuscar: s.sheet === 'buscar', openBuscar: () => set({ sheet: 'buscar', q: '' }), q: s.q, setQ: (e) => set({ q: e.target.value }), qRes, qEmpty: !qn, qNone: !!qn && qRes.length === 0, qHas: qRes.length > 0,
-      showSheetList: ['filt', 'custom', 'hist', 'info', 'paus'].includes(s.sheet), hasPaus: nPaus > 0, nPaus, openPaus: () => set({ sheet: 'paus' }), sheetTitle, sheetHint, sheetItems, sheetHasItems: sheetItems.length > 0,
-      openCustom: () => set({ sheet: 'custom' })
+      showSheetList: ['filt', 'custom', 'config', 'hist', 'info', 'paus'].includes(s.sheet), hasPaus: nPaus > 0, nPaus, openPaus: () => set({ sheet: 'paus' }), sheetTitle, sheetHint, sheetItems, sheetHasItems: sheetItems.length > 0,
+      openCustom: () => set({ sheet: 'custom' }), openConfig: () => set({ sheet: 'config' })
     };
   }
 }
