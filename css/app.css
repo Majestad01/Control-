@@ -65,3 +65,9 @@ div.card{box-shadow:none}
 .seg button{flex:1;border:0;border-radius:10px;background:none;min-height:42px;font-size:14px;color:var(--mut)}
 .seg button{box-shadow:none}.seg button.on{background:var(--sf);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
 .panel>*,.panel>div>*{flex-shrink:0}
+
+.tgl{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:56px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--sf2);font:inherit;color:inherit;text-align:left;cursor:pointer}
+.tgl-t{font-size:15px;font-weight:600}
+.tgl-b{flex:none;font-size:13px;font-weight:700;color:var(--ac);background:var(--sf);border:1px solid var(--line);border-radius:999px;padding:6px 12px}
+.addlink{align-self:flex-start;min-height:44px;padding:8px 14px;border:1.5px dashed var(--ac);border-radius:12px;background:transparent;color:var(--ac);font:inherit;font-size:14px;font-weight:600}
+.ligtag{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.06em;color:#fff;background:var(--ac);border-radius:6px;padding:2px 6px;margin-right:4px;vertical-align:2px}

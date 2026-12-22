@@ -163,7 +163,7 @@ export class Component extends DCLogic {
     ACT.forEach((it) => {
       if (it.urg) return;
       occ(it, TODAY, wkEnd).forEach((d) => wkAll.push(rowOf(it, d)));
-      if (it.kind === 'periodo') { const st = P0(it.start), en = endOf(it); if (st <= wkEnd && en >= TODAY && dd(st, en) <= 31) { const d = st > TODAY ? st : TODAY; wkAll.push({ ...rowOf(it, d), right: whenTxt(d), tag: cdOf(it), tagColor: 'var(--mut)' }); } }
+      if (it.kind === 'periodo' && it.incapId == null) { const st = P0(it.start), en = endOf(it); if (st <= wkEnd && en >= TODAY && dd(st, en) <= 31) { const d = st > TODAY ? st : TODAY; wkAll.push({ ...rowOf(it, d), right: whenTxt(d), tag: cdOf(it), tagColor: 'var(--mut)' }); } }
     });
     wkAll.sort((a, b) => a.d - b.d);
     const wk = [];
@@ -213,7 +213,7 @@ export class Component extends DCLogic {
       weeks.push({ lbl: enBor ? 'S' + (Math.floor(dd(borMon, ws) / 7) + 1) : String(isoWeek(ws)), wc: enBor ? '#F63D68' : 'var(--mut)', days: dys });
     }
     const mSpan = lastDay.getDate();
-    const periodos = CALI.filter((it) => it.kind === 'periodo').map((it) => {
+    const periodos = CALI.filter((it) => it.kind === 'periodo' && it.incapId == null).map((it) => {
       const st = P0(it.start), en = endOf(it); if (en < first || st > lastDay) return null;
       const a = st > first ? st : first, b = en < lastDay ? en : lastDay;
       return { title: it.title + (it.bor ? ' (simulando)' : ''), sub: (st < first ? 'viene de antes' : 'desde el ' + fD(st)) + ' · ' + (en > lastDay ? 'sigue después' : 'hasta el ' + fD(en)), color: colorOf(it), l: ((a.getDate() - 1) / mSpan * 100) + '%', w: ((dd(a, b) + 1) / mSpan * 100) + '%', open: openCal(it, a) };
@@ -223,7 +223,7 @@ export class Component extends DCLogic {
     CALI.forEach((it) => {
       const lbl = it.hora || (it.dinero && it.dinero !== 'ninguno' && num(it.monto) ? (it.dinero === 'ingreso' ? '+' : '') + fmt0(num(it.monto)) : '');
       if (occ(it, selD, selD).length) dayItems.push({ ...rowOf(it, selD, lbl), open: openCal(it, selD), title: it.title + (it.bor ? ' (simulando)' : '') });
-      else if (covers(it, selD)) dayItems.push({ ...rowOf(it, selD, ''), open: openCal(it, selD), title: it.title + (it.bor ? ' (simulando)' : '') });
+      else if (covers(it, selD) && it.incapId == null) dayItems.push({ ...rowOf(it, selD, ''), open: openCal(it, selD), title: it.title + (it.bor ? ' (simulando)' : '') });
       extrasIn(it, selD, selD).forEach((x) => dayItems.push({ ...rowOf(it, selD, ''), title: x.nota, sub: 'Fecha especial · ' + it.title, tag: 'especial', tagColor: colorOf(it) }));
     });
     const dayTitle = (s.sel === TISO ? 'Hoy, ' : '') + DN[selD.getDay()] + ' ' + selD.getDate() + ' de ' + MESL[selD.getMonth()];
@@ -232,7 +232,7 @@ export class Component extends DCLogic {
     const yA = new Date(s.calY, 0, 1), yB = new Date(s.calY, 11, 31), yMap = {}, yCount = {};
     CALI.forEach((it) => {
       occ(it, yA, yB).forEach((d) => { const k = ISO(d); if (!yMap[k] || it.bor) yMap[k] = colorOf(it); yCount[d.getMonth()] = (yCount[d.getMonth()] || 0) + 1; });
-      if (it.kind === 'periodo') { const st = P0(it.start), en = endOf(it); if (dd(st, en) <= 31 || it.bor) for (let d = st > yA ? st : yA; d <= (en < yB ? en : yB); d = addD(d, 1)) { const k = ISO(d); if (!yMap[k] || it.bor) yMap[k] = colorOf(it); } }
+      if (it.kind === 'periodo' && it.incapId == null) { const st = P0(it.start), en = endOf(it); if (dd(st, en) <= 31 || it.bor) for (let d = st > yA ? st : yA; d <= (en < yB ? en : yB); d = addD(d, 1)) { const k = ISO(d); if (!yMap[k] || it.bor) yMap[k] = colorOf(it); } }
       extrasIn(it, yA, yB).forEach((x) => { yCount[x.d.getMonth()] = (yCount[x.d.getMonth()] || 0) + 1; });
     });
     const anio = [];
@@ -1166,7 +1166,7 @@ export class Component extends DCLogic {
     const citaLugares = uniq(CITAS.map((it) => it.cita.unidad).concat(CITAS.map((it) => it.cita.depto))).map((name) => ({ name, on: cLugarSel === name ? 'on' : '', pick: () => set({ citaLugar: cLugarSel === name ? null : name }) }));
     // ---- ficha de una cita: referencia, pasos antes, resultado, qué sigue y ambulancia ----
     const updCita = (items, id, f) => items.map((x) => (x.id === id && x.cita ? { ...x, cita: f(x.cita) } : x));
-    det.para = []; det.hasPara = false; det.paraLbl = ''; det.ligarPara = () => {};
+    det.para = []; det.hasPara = false; det.showPara = false; det.paraLbl = ''; det.ligarPara = () => {};
     det.antes = []; det.hasAntes = false; det.hasAmb = false; det.ambTxt = ''; det.ambActs = []; det.sigue = []; det.hasSigue = false; det.sigueTxt = ''; det.hasSigueTxt = false; det.verSigue = null;
     det.resLbl = ''; det.resVal = ''; det.esAmb = false; det.hasPrim = false; det.prim = { name: '', go: () => {} }; det.esSol = false; det.noSol = true; det.hideRes = !!(detIt && detIt.cita && detIt.cita.tipo === 'Solicitud'); det.dijeron = []; det.hasDijeron = false; det.abre = {}; det.tog = {}; det.secTit = {}; det.flecha = {};
     const esSolX = (c) => c.tipo === 'Solicitud';
@@ -1183,7 +1183,7 @@ export class Component extends DCLogic {
       det.antes = (dc.antes || []).map((p, i) => {
         const l = p.link != null ? itemDe(p.link) : null, listo = pasoListo(p), espera = !listo && pend;
         const lTarde = l && !listo && !l.sinFecha && !detIt.sinFecha && P0(l.start) > P0(detIt.start), lF = l ? (l.sinFecha ? ' · sin fecha' : ' · ' + whenTxt(P0(l.start))) : '';
-        const r = { n: listo ? '✓' : String(i + 1), t: l ? l.title : p.t, estado: (listo ? 'listo' : espera ? 'en espera de: ' + pend : l ? 'sigue · ' + etapaDe(l).t : 'sigue') + lF + (lTarde ? ' · ⚠ es después de esta cita' : ''), color: listo ? OK : espera ? 'var(--mut)' : RED, aria: (l ? 'Abrir: ' : listo ? 'Quitar la palomita: ' : 'Marcar como listo: ') + (l ? l.title : p.t),
+        const r = { lig: !!l, n: listo ? '✓' : String(i + 1), t: l ? l.title : p.t, estado: (listo ? 'listo' : espera ? 'en espera de: ' + pend : l ? 'sigue · ' + etapaDe(l).t : 'sigue') + lF + (lTarde ? ' · ⚠ es después de esta cita' : ''), color: listo ? OK : espera ? 'var(--mut)' : RED, aria: (l ? 'Abrir: ' : listo ? 'Quitar la palomita: ' : 'Marcar como listo: ') + (l ? l.title : p.t),
           tap: l ? openDet(l, P0(l.start)) : () => act({ items: updCita(s.items, id, (c) => ({ ...c, antes: c.antes.map((q) => (q.id === p.id ? { ...q, ok: !q.ok } : q)) })) }, (p.ok ? 'Pendiente otra vez: ' : 'Listo: ') + p.t, null, id),
           quitar: () => act({ items: updCita(s.items, id, (c) => ({ ...c, antes: c.antes.filter((q) => q.id !== p.id) })) }, 'Paso quitado: ' + r.t + '. Puedes deshacerlo.', null, id) };
         if (!listo && !pend) pend = r.t;
@@ -1194,7 +1194,7 @@ export class Component extends DCLogic {
       det.para = paraDe(id).map((c) => { const tarde = !detIt.sinFecha && !c.sinFecha && P0(detIt.start) > P0(c.start) && !et.listo;
         return { t: c.title, sub: c.cita.tipo + ' · ' + (c.sinFecha ? 'sin fecha' : whenTxt(P0(c.start))) + (tarde ? ' · ⚠ esto queda después de esa cita' : ''), c: tarde ? RED : 'var(--mut)', abrir: openDet(c, P0(c.start)),
           quitar: () => act({ items: updCita(s.items, c.id, (cc) => ({ ...cc, antes: (cc.antes || []).filter((q) => q.link !== id) })) }, 'Ya no está ligado a: ' + c.title + '. Puedes deshacerlo.', null, id) }; });
-      det.hasPara = det.para.length > 0;
+      det.hasPara = det.para.length > 0; det.showPara = det.hasPara || dc.tipo !== 'Cita';
       det.paraLbl = det.hasPara ? 'Se necesita para' : 'Se necesita para (ninguna cita todavía)';
       det.ligarPara = () => set({ sheet: 'elegir', eg: { modo: 'para', para: id, filt: 'Cita' } });
       det.antesTxt = det.antes.filter((x) => x.n === '✓').length + ' de ' + det.antes.length + ' listos';
@@ -1202,7 +1202,7 @@ export class Component extends DCLogic {
       det.setPaso = (e) => set({ pasoTxt: e.target.value });
       det.agregarPaso = () => { const t = String(s.pasoTxt || '').trim(); if (!t) { toastErr('Escribe el paso, por ejemplo: sacar copia del tarjetón.'); return; } act({ items: updCita(s.items, id, (c) => ({ ...c, antes: [...(c.antes || []), { id: Date.now(), t, ok: false }] })), pasoTxt: '' }, 'Paso agregado antes de la cita: ' + t, null, id); };
       const base = { unidad: dc.unidad, depto: dc.depto, medico: dc.medico, ref: dc.ref, vaMaria: !!dc.vaMaria, tieneFecha: false };
-      det.antesNuevo = [{ name: 'Elegir registrado', pick: () => set({ sheet: 'elegir', eg: { modo: 'antes', para: id, filt: 'Todo' } }) }].concat([['Estudio', '+ Estudio'], ['Trámite', '+ Trámite'], ['Solicitud', '+ Solicitud'], ['Cita', '+ Otra cita']].map(([tipo, name]) => ({ name, pick: () => openCita({ ...base, tipo, depto: tipo === 'Estudio' ? '' : dc.depto, medico: tipo === 'Estudio' ? '' : dc.medico, ref: '', paraCita: id, ...(tipo === 'Solicitud' ? { papelesTxt: 'Tarjetón\nHoja de solicitud del seguro' } : {}) }) })));
+      det.antesNuevo = [{ name: '+ Ligar uno ya registrado', cls: 'addlink', pick: () => set({ sheet: 'elegir', eg: { modo: 'antes', para: id, filt: 'Todo' } }) }].concat([['Estudio', '+ Estudio'], ['Trámite', '+ Trámite'], ['Solicitud', '+ Solicitud'], ['Cita', '+ Otra cita']].map(([tipo, name]) => ({ name, cls: 'btn2 sm', pick: () => openCita({ ...base, tipo, depto: tipo === 'Estudio' ? '' : dc.depto, medico: tipo === 'Estudio' ? '' : dc.medico, ref: '', paraCita: id, ...(tipo === 'Solicitud' ? { papelesTxt: 'Tarjetón\nHoja de solicitud del seguro' } : {}) }) })));
       // resultado y qué sigue
       det.resLbl = dc.tipo === 'Estudio' ? 'Resultado (cuando salga)' : 'Qué te dijeron';
       det.resVal = s.resTxt != null ? s.resTxt : dc.resultado || '';
@@ -1244,8 +1244,8 @@ export class Component extends DCLogic {
       const tog = s.detTog || {}, abre = {}, togF = {};
       Object.keys(abreDef).forEach((k) => { abre[k] = tog[k] != null ? !!tog[k] : abreDef[k]; togF[k] = () => set({ detTog: { ...tog, [k]: !abre[k] } }); });
       det.abre = abre; det.tog = togF;
-      det.secTit = { datos: 'Datos de la hoja', antes: 'Antes de esta cita' + (det.hasAntes ? ' · ' + det.antesTxt : ''), papeles: 'Papeles que llevar · ' + det.papelesTxt, amb: 'Ambulancia · ' + ambEst, res: (dc.tipo === 'Estudio' ? 'Resultado' : 'Qué te dijeron') + ' y qué sigue' + (dc.resultado ? ' · anotado' : '') };
-      det.flecha = {}; Object.keys(abre).forEach((k) => { det.flecha[k] = abre[k] ? '▴' : '▾'; });
+      det.secTit = { datos: 'Datos de la hoja', antes: ({ Estudio: 'Antes de este estudio', 'Trámite': 'Antes de este trámite' }[dc.tipo] || 'Antes de esta cita') + (det.hasAntes ? ' · ' + det.antesTxt : ''), papeles: 'Papeles que llevar · ' + det.papelesTxt, amb: 'Ambulancia · ' + ambEst, res: (dc.tipo === 'Estudio' ? 'Resultado' : 'Qué te dijeron') + ' y qué sigue' + (dc.resultado ? ' · anotado' : '') };
+      det.flecha = {}; Object.keys(abre).forEach((k) => { det.flecha[k] = abre[k] ? 'Ocultar ▴' : 'Ver ▾'; });
     }
     if (detIt && detIt.ambDe != null) {
       const padre = itemDe(detIt.ambDe);
