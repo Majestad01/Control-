@@ -454,7 +454,8 @@
 <sc-if value="{{hasPrimero}}" hint-placeholder-val="{{ true }}"><div class="stat" style="display:flex;justify-content:space-between;align-items:center;border-left:4px solid {{primero.color}}"><span style="display:flex;flex-direction:column;gap:2px"><span class="hint">Se acaba primero</span><span style="font-size:18px;font-weight:700">{{primero.name}}</span><span class="hint">usa {{primero.usoTxt}}</span></span><span style="display:flex;flex-direction:column;align-items:center"><span style="font-size:30px;font-weight:700;color:{{primero.color}};line-height:1">{{primero.dias}}</span><span class="hint">{{primero.diasLbl}}</span></span></div></sc-if>
 <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px"><sc-for list="{{invEstados}}" as="e" hint-placeholder-count="3"><button onClick="{{e.pick}}" aria-pressed="{{e.aria}}" style="border:2px solid {{e.bd}};background:{{e.bg}};border-radius:14px;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px"><span style="font-size:22px;font-weight:700;color:{{e.color}}">{{e.n}}</span><span style="font-size:12px">{{e.name}}</span></button></sc-for></div>
 <div class="fld">Tipo<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{invTipos}}" as="t" hint-placeholder-count="6"><button onClick="{{t.pick}}" class="chip {{t.on}}">{{t.name}}</button></sc-for></div></div>
-<div class="row" style="gap:8px"><button onClick="{{openInsumo}}" class="btn2" style="flex:1">+ Insumo</button><button onClick="{{openPcx}}" class="btn2" style="flex:1">+ Por comprar</button><button onClick="{{openPedido}}" class="btn" style="flex:1">Pedido ({{pedidoCount}})</button></div>
+<div class="row" style="gap:8px"><button onClick="{{openPedido}}" class="btn" style="flex:1">Pedido ({{pedidoCount}})</button><button onClick="{{openLlego}}" class="btn2" style="flex:1">Llegó…</button><button onClick="{{openGraf}}" class="btn2" style="flex:1">Gráficas</button></div>
+<div class="row" style="gap:8px"><button onClick="{{openInsumo}}" class="btn2 sm" style="flex:1">+ Insumo</button><button onClick="{{openPcx}}" class="btn2 sm" style="flex:1">+ Por comprar</button></div>
 <sc-if value="{{hasPorComprar}}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:8px"><p class="lbl">Por comprar (falta completar)</p><div class="list"><sc-for list="{{porComprar}}" as="x" hint-placeholder-count="1"><div class="li" style="gap:8px"><span style="flex:1;font-size:15px;font-weight:500">{{x.name}}<br><span class="hint" style="font-weight:400">{{x.sub}}</span></span><button onClick="{{x.completar}}" class="btn2 sm">Ya lo compré</button><button onClick="{{x.quitar}}" aria-label="Quitar" class="btn2 sm" style="width:40px;padding:0">×</button></div></sc-for></div></div></sc-if>
 <p class="tip">La app descuenta sola lo que se usa cada día. El número grande son los días que te alcanza. Ajusta con − y + o con "Editar".</p>
 <sc-if value="{{invEmpty}}" hint-placeholder-val="{{ false }}"><div class="tip" style="font-size:14px">No hay insumos con ese filtro.</div></sc-if>
@@ -770,7 +771,7 @@
 <label class="fld">¿Qué hace falta?<input class="inp" placeholder="Ej. sanitas" value="{{pcx.name}}" onChange="{{pcxName}}"></label>
 <div class="fld">Tipo<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{pcxTipos}}" as="t" hint-placeholder-count="5"><button onClick="{{t.pick}}" class="chip {{t.on}}">{{t.name}}</button></sc-for></div></div>
 <div class="fld">¿Cómo se cuenta?<div class="seg"><sc-for list="{{pcxCuentas}}" as="t" hint-placeholder-count="2"><button onClick="{{t.pick}}" class="{{t.on}}">{{t.name}}</button></sc-for></div></div>
-<p class="tip">Queda en el pedido sin cantidad ni precio. Cuando lo compres, tocas "Ya lo compré" y completas los datos.</p>
+<p class="tip">Queda en el pedido sin cantidad ni precio. Cuando llegue, lo marcas en "Llegó" o tocas "Ya lo compré" para completar los datos.</p>
 <button onClick="{{guardarPcx}}" class="btn">Anotar</button>
 </div></div>
 </sc-if>
@@ -778,18 +779,42 @@
 <sc-if value="{{showPedido}}" hint-placeholder-val="{{ false }}">
 <div class="sheet" onClick="{{closeAll}}"><div class="panel" onClick="{{stop}}">
 <div class="row" style="justify-content:space-between"><h2 style="margin:0;font-size:19px">Pedido del anaquel</h2><button onClick="{{closeAll}}" aria-label="Cerrar" class="btn2" style="width:48px;padding:0">×</button></div>
-<sc-if value="{{pedidoVacio}}" hint-placeholder-val="{{ false }}"><p class="hint" style="font-size:14px">El pedido está vacío. En el anaquel, toca "Al pedido" en lo que haga falta.</p></sc-if>
-<sc-if value="{{hasPedido}}" hint-placeholder-val="{{ true }}">
-<p class="tip">Marca lo que ya compraste y cuántas cajas o paquetes. Al guardar, se suma al anaquel y se registra el gasto.</p>
-<div class="list"><sc-for list="{{pedido}}" as="p" hint-placeholder-count="2"><div class="li"><input type="checkbox" checked="{{p.sel}}" onChange="{{p.toggle}}" aria-label="{{p.aria}}" style="width:24px;height:24px;flex:none"><span style="flex:1;font-size:15px">{{p.name}}<br><span class="hint">quedan {{p.qtyTxt}}</span></span><input class="inp" inputMode="decimal" aria-label="Cantidad comprada" placeholder="{{p.ph}}" value="{{p.compra}}" onChange="{{p.setCompra}}" style="width:84px"></div></sc-for></div>
-<div class="row" style="gap:8px;align-items:flex-end">
-<label class="fld" style="flex:1">Total pagado<input class="inp" inputMode="decimal" placeholder="$ 0" value="{{pc.monto}}" onChange="{{pcMonto}}"></label>
-<label class="fld" style="flex:1.2">De dónde salió<select class="inp" value="{{pc.de}}" onChange="{{pcDe}}"><option>Débito</option><option>Efectivo</option><option>Dinero reunido</option><option>Tarjeta</option><option>Dinero de María</option></select></label>
-</div>
-<button onClick="{{registrarCompra}}" class="btn">Registrar compra</button>
+<p class="tip">Lo que se acabó o está por acabarse, más lo que anotaste a mano. Cuando llegue, toca "Llegó". El gasto se anota en Dinero.</p>
+<sc-if value="{{pedidoVacio}}" hint-placeholder-val="{{ false }}"><p class="hint" style="font-size:14px">No hace falta nada por ahora.</p></sc-if>
+<sc-if value="{{hasPedido}}" hint-placeholder-val="{{ true }}"><div class="list"><sc-for list="{{pedido}}" as="p" hint-placeholder-count="3"><div class="li" style="gap:8px"><span style="width:10px;height:10px;border-radius:5px;background:{{p.color}};flex:none"></span><span style="flex:1;font-size:15px">{{p.name}}<br><span class="hint">{{p.qtyTxt}}</span></span><sc-if value="{{p.manual}}" hint-placeholder-val="{{ false }}"><button onClick="{{p.quitar}}" aria-label="Quitar del pedido" class="btn2 sm" style="width:40px;padding:0">×</button></sc-if></div></sc-for></div></sc-if>
+<button onClick="{{openLlego}}" class="btn">Llegó…</button>
 <div class="row" style="gap:8px"><button onClick="{{toggleExport}}" class="btn2" style="flex:1">{{exportLabel}}</button><button onClick="{{copiarPedido}}" class="btn2" style="flex:1">{{copiarLabel}}</button></div>
-<sc-if value="{{showExport}}" hint-placeholder-val="{{ false }}"><div class="card" style="background:var(--bg);font-size:14px;white-space:pre-line;line-height:1.5">{{exportTxt}}</div><p class="hint">En la app real, este texto se manda por WhatsApp.</p></sc-if>
+<sc-if value="{{showExport}}" hint-placeholder-val="{{ false }}"><div class="card" style="background:var(--bg);font-size:14px;white-space:pre-line;line-height:1.5">{{exportTxt}}</div></sc-if>
+<sc-if value="{{hasPedidoOtros}}" hint-placeholder-val="{{ false }}"><button onClick="{{toggleVerTodo}}" class="lnk" style="text-align:center">{{verTodoLbl}}</button>
+<sc-if value="{{verTodoPed}}" hint-placeholder-val="{{ false }}"><div class="list" style="background:transparent;border-style:dashed"><sc-for list="{{pedidoOtros}}" as="p" hint-placeholder-count="3"><div class="li" style="gap:8px"><span style="flex:1;font-size:15px">{{p.name}}<br><span class="hint">{{p.sub}}</span></span><button onClick="{{p.poner}}" class="btn2 sm">Al pedido</button></div></sc-for></div></sc-if></sc-if>
+</div></div>
 </sc-if>
+
+<sc-if value="{{showLlego}}" hint-placeholder-val="{{ false }}">
+<div class="sheet" onClick="{{closeAll}}"><div class="panel" onClick="{{stop}}">
+<div class="row" style="justify-content:space-between"><h2 style="margin:0;font-size:19px">Llegó</h2><button onClick="{{closeAll}}" aria-label="Cerrar" class="btn2" style="width:48px;padding:0">×</button></div>
+<p class="tip">Pon cuántos paquetes o cajas llegaron. No pide precio ni quién lo trajo: es solo para que la cuenta salga bien.</p>
+<div class="list"><sc-for list="{{llegoLista}}" as="x" hint-placeholder-count="5"><div class="li" style="gap:8px;min-height:56px"><span style="flex:1;font-size:15px">{{x.name}}<br><span class="hint">{{x.sub}}</span></span>
+<sc-if value="{{x.noOjo}}" hint-placeholder-val="{{ true }}"><div class="stepper"><button onClick="{{x.menos}}" aria-label="Uno menos de {{x.aria}}">−</button><span style="min-width:32px;text-align:center;font-size:16px;font-weight:700">{{x.n}}</span><button onClick="{{x.mas}}" aria-label="Uno más de {{x.aria}}">+</button></div></sc-if>
+<sc-if value="{{x.ojo}}" hint-placeholder-val="{{ false }}"><button onClick="{{x.toggle}}" class="chip {{x.on}}">Llegó</button></sc-if></div></sc-for></div>
+<button onClick="{{guardarLlego}}" class="btn">{{llBtn}}</button>
+</div></div>
+</sc-if>
+
+<sc-if value="{{showGraf}}" hint-placeholder-val="{{ false }}">
+<div class="sheet" onClick="{{closeAll}}"><div class="panel" onClick="{{stop}}">
+<div class="row" style="justify-content:space-between"><h2 style="margin:0;font-size:19px">Gráficas del anaquel</h2><button onClick="{{closeAll}}" aria-label="Cerrar" class="btn2" style="width:48px;padding:0">×</button></div>
+<div class="seg"><sc-for list="{{grVistas}}" as="v" hint-placeholder-count="2"><button onClick="{{v.pick}}" class="{{v.on}}">{{v.name}}</button></sc-for></div>
+<sc-if value="{{grEsDias}}" hint-placeholder-val="{{ true }}"><p class="hint">Días que le quedan a cada cosa, con lo que gastas hoy en día (la barra llena son 60 días o más).</p>
+<div style="display:flex;flex-direction:column;gap:10px"><sc-for list="{{grDias}}" as="g" hint-placeholder-count="5"><div style="display:flex;flex-direction:column;gap:4px"><div class="row" style="justify-content:space-between"><span style="font-size:14px;font-weight:500">{{g.name}}</span><span style="font-size:13px;font-weight:600">{{g.dias}} · {{g.estado}}</span></div><span style="height:10px;border-radius:5px;background:var(--sf2)"><span style="display:block;width:{{g.w}};height:10px;border-radius:5px;background:{{g.color}}"></span></span></div></sc-for></div>
+<sc-if value="{{hasGrSin}}" hint-placeholder-val="{{ false }}"><p class="hint">Sin datos de gasto todavía: {{grSin}}.</p></sc-if></sc-if>
+<sc-if value="{{grEsGasto}}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{grItems}}" as="t" hint-placeholder-count="5"><button onClick="{{t.pick}}" class="chip {{t.on}}">{{t.name}}</button></sc-for></div>
+<div class="seg"><sc-for list="{{grPers}}" as="v" hint-placeholder-count="2"><button onClick="{{v.pick}}" class="{{v.on}}">{{v.name}}</button></sc-for></div>
+<sc-if value="{{hasGrSel}}" hint-placeholder-val="{{ true }}"><p class="lbl" style="margin:0">{{grSelName}} · {{grUnidad}} gastados</p>
+<div style="display:flex;align-items:flex-end;gap:6px;height:170px;padding-top:22px;border-bottom:1px solid var(--line)"><sc-for list="{{grBars}}" as="b" hint-placeholder-count="8"><button onClick="{{b.pick}}" aria-label="{{b.aria}}" style="flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;border:0;background:none;padding:0;position:relative;min-width:0"><sc-if value="{{b.ver}}" hint-placeholder-val="{{ false }}"><span style="font-size:12px;font-weight:700;color:var(--ink);white-space:nowrap;margin-bottom:3px">{{b.txt}}</span></sc-if><span style="display:block;width:100%;max-width:28px;height:{{b.h}};border-radius:4px 4px 0 0;background:{{b.color}}"></span></button></sc-for></div>
+<div style="display:flex;gap:6px"><sc-for list="{{grBars}}" as="b" hint-placeholder-count="8"><span style="flex:1;text-align:center;font-size:10.5px;color:var(--mut);min-width:0;overflow:hidden;white-space:nowrap">{{b.lbl}}</span></sc-for></div>
+<p style="margin:0;font-size:14px;font-weight:600">{{grTrend}}</p>
+<p class="hint">Toca una barra para ver su número. Lo que llega no cuenta como gasto, y una corrección de "¿Cuántos quedan?" se reparte entre los días desde el conteo anterior.</p></sc-if></sc-if>
 </div></div>
 </sc-if>
 

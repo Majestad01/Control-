@@ -346,8 +346,6 @@ export class Component extends DCLogic {
         minTxt: esConteo ? (num(a.min) > 0 ? (bajoMin ? 'Ya llegó al mínimo (' + UNO(num(a.min)) + '): toca comprar' : 'Mínimo: ' + UNO(num(a.min))) : 'Sin mínimo') + (uso > 0 ? ' · gastas ' + UNO(Math.round(uso * 10) / 10) + ' al día según tus conteos' : ' · con tus conteos calcula cuánto gastas') : '' };
     });
     const invSorted = invC.slice().sort((x, y) => x.d - y.d);
-    const pedidoItems = s.inv.filter((a) => a.activo !== false && (a.ped || a.porComprar)).map((a) => invC.find((x) => x.id === a.id) || { ...a, qtyTxt: 'sin datos todavía', est: 0 });
-    const pedido = pedidoItems.map((a) => ({ name: a.name, qtyTxt: a.porComprar ? 'por comprar · sin datos' : 'quedan ' + a.qtyTxt, aria: 'Ya compré ' + a.name, sel: s.pedSel[a.id] !== false, toggle: () => set({ pedSel: { ...s.pedSel, [a.id]: s.pedSel[a.id] === false } }), compra: s.pedQty[a.id] || '', setCompra: (e) => set({ pedQty: { ...s.pedQty, [a.id]: e.target.value } }), ph: a.cuenta === 'paq' && num(a.paq) > 0 ? plural(a.envase || 'caja', 2) : a.cuenta === 'solopaq' || a.porComprar ? 'paquetes' : 'cant.' }));
     const bajos = invC.filter((a) => a.d <= 5).length;
     const bajosTxt = bajos + (bajos === 1 ? ' insumo por acabarse' : ' insumos por acabarse');
 
@@ -361,7 +359,8 @@ export class Component extends DCLogic {
       let uso = num(a.uso), nota = '';
       if ((!a.gasto || a.gasto === 'uso' || a.gasto === 'conteo') && dias >= 3) { const rate = (num(a.qty) - ans) / dias; if (rate > 0) { uso = Math.round((uso > 0 ? (uso + rate) / 2 : rate) * 10) / 10; nota = a.gasto === 'conteo' ? ' Según tus conteos gastas ' + UNO(uso) + ' al día.' : ' Tu promedio quedó en ' + UNO(uso) + ' al día.'; } }
       const dif = ans - a.est;
-      act({ inv: updInv(a.id, (x) => ({ qty: ans, qtyF: TISO, usos: { [TISO]: 0 }, uso, pregF: null })), cq: null, sheet: s.sheet === 'contar' ? null : s.sheet }, a.name + ': quedan ' + qtyTxtDe(a, ans) + (Math.abs(dif) >= 0.5 ? ' (la cuenta decía ' + qtyTxtDe(a, a.est) + ')' : ', la cuenta estaba bien') + '.' + nota);
+      const real = num(a.qty) - ans, tramo = (!a.gasto || a.gasto === 'uso' || a.gasto === 'conteo') && a.qtyF && dias >= 1 && real >= 0 ? [{ d: a.qtyF, h: TISO, t: real }] : [];
+      act({ inv: updInv(a.id, (x) => ({ qty: ans, qtyF: TISO, usos: { [TISO]: 0 }, uso, pregF: null, tramos: [...(x.tramos || []), ...tramo].slice(-40) })), cq: null, sheet: s.sheet === 'contar' ? null : s.sheet }, a.name + ': quedan ' + qtyTxtDe(a, ans) + (Math.abs(dif) >= 0.5 ? ' (la cuenta decía ' + qtyTxtDe(a, a.est) + ')' : ', la cuenta estaba bien') + '.' + nota);
     };
     const luegoConteo = (a) => () => set({ inv: updInv(a.id, () => ({ pregF: ISO(addD(TODAY, 2)) })) });
     const contarVals = (a) => (a ? { name: a.name, txt: 'Hace ' + a.diasSinContar + ' días que no lo cuentas. La app calcula ' + a.qtyTxt + '.', conPaq: a.cuenta === 'paq' && num(a.paq) > 0, envs: plural(a.envase || 'caja', 2).replace(/^./, (x) => x.toUpperCase()), un: a.cuenta === 'solopaq' ? 'paquetes' : a.unidad || 'piezas', guardar: guardarConteo(a), luego: luegoConteo(a) } : { name: '', txt: '', conPaq: false, envs: '', un: '', guardar: () => {}, luego: () => {} });
@@ -376,7 +375,7 @@ export class Component extends DCLogic {
       const key = TISO + '|' + x.h, st = (a.tomas || {})[key] || null, h = st && st.st === 'tarde' ? st.h : x.h, c = num(x.c) || 1;
       const dada = !!st && st.st === 'dada', tarde = !dada && hm(h) < ahora - 15;
       tomasHoy.push({ m: hm(h), hora: h, name: a.name, cant: UNO(c) + ' ' + un1(a.unidad || 'pastillas', c), dada, estado: dada ? 'dada a las ' + st.a : st && st.st === 'tarde' ? 'la moviste a las ' + h : tarde ? 'ya pasó la hora' : hm(h) - ahora <= 60 ? 'toca pronto' : 'más tarde', color: dada ? OK : tarde ? RED : hm(h) - ahora <= 60 ? WARN : 'var(--mut)', noDada: !dada, mark: dada ? '✓' : '',
-        dar: () => act({ inv: updInv(a.id, (y) => ({ qty: Math.max(0, num(y.qty) - c), tomas: { ...(y.tomas || {}), [key]: { st: 'dada', a: hhmm() } } })) }, 'Se la diste: ' + a.name + ' (' + UNO(c) + '). Quedan ' + qtyTxtDe(a, Math.max(0, a.est - c)) + '.'),
+        dar: () => act({ inv: updInv(a.id, (y) => ({ qty: Math.max(0, num(y.qty) - c), tomas: { ...(y.tomas || {}), [key]: { st: 'dada', a: hhmm(), c } } })) }, 'Se la diste: ' + a.name + ' (' + UNO(c) + '). Quedan ' + qtyTxtDe(a, Math.max(0, a.est - c)) + '.'),
         masTarde: () => act({ inv: updInv(a.id, (y) => ({ tomas: { ...(y.tomas || {}), [key]: { st: 'tarde', h: mh(Math.max(hm(h), ahora) + 60) } } })) }, a.name + ': la toma de las ' + x.h + ' se movió a las ' + mh(Math.max(hm(h), ahora) + 60) + ' (solo hoy).'),
         quitar: () => act({ inv: updInv(a.id, (y) => { const t = { ...(y.tomas || {}) }; delete t[key]; return { qty: num(y.qty) + c, tomas: t }; }) }, 'Quitada la palomita: ' + a.name + ' de las ' + x.h) });
     }));
@@ -388,7 +387,7 @@ export class Component extends DCLogic {
       invC.filter((a) => a.gasto === 'horario').forEach((a) => (a.dosis || []).forEach((x) => {
         const key = TISO + '|' + x.h, st = (a.tomas || {})[key], h = st && st.st === 'tarde' ? st.h : x.h;
         if ((st && st.st === 'dada') || hm(h) > ahora + 30) return;
-        inv = inv.map((y) => (y.id === a.id ? { ...y, qty: Math.max(0, num(y.qty) - (num(x.c) || 1)), tomas: { ...(y.tomas || {}), [key]: { st: 'dada', a: hhmm() } } } : y));
+        inv = inv.map((y) => (y.id === a.id ? { ...y, qty: Math.max(0, num(y.qty) - (num(x.c) || 1)), tomas: { ...(y.tomas || {}), [key]: { st: 'dada', a: hhmm(), c: num(x.c) || 1 } } } : y));
       }));
       act({ inv }, 'Marcadas como dadas: ' + pend.length + (pend.length === 1 ? ' toma' : ' tomas') + ' hasta ahora.');
     };
@@ -475,23 +474,63 @@ export class Component extends DCLogic {
       return { concepto: g.concepto, meta: meta + ' · ' + whenOf(g), montoTxt: sign + fmt(Math.abs(g.monto)), ico, color, bg, fg, gl: i === 0 && gl.mov ? 'glow' : '', open: openRep('mov', g.id) };
     };
 
-    // ---- compra del anaquel ----
-    const registrarCompra = () => {
-      const monto = num(s.pc.monto);
-      const bought = pedidoItems.filter((a) => s.pedSel[a.id] !== false);
-      if (!bought.length) return;
-      const inv = s.inv.map((x) => { const b = bought.find((y) => y.id === x.id); if (!b) return x; const c = num(s.pedQty[x.id]) * (x.cuenta === 'paq' && num(x.paq) > 0 ? num(x.paq) : 1); if (x.gasto === 'ojo') return { ...x, nivel: 'Lleno', ped: false, porComprar: false }; return x.porComprar ? { ...x, qty: c, qtyF: TISO, usos: {}, porComprar: false, ped: false, gasto: x.gasto || 'uso' } : { ...x, qty: num(x.qty) + c, ped: false }; });
-      const patch = { inv, pedQty: {}, pedSel: {}, pc: { monto: '', de: s.pc.de }, sheet: null };
-      if (monto > 0) {
-        const r = runOps([{ tipo: 'gasto', monto, de: s.pc.de }], BASE), x = r.res[0];
-        if (!x.ok) { toastErr('No se puede registrar: ' + x.err); return; }
-        Object.assign(patch, { cuentas: r.st.cuentas, tdc: r.st.tdc, moto: r.st.moto, tdcMsi: r.st.tdcMsi });
-        patch.gastos = [mkMov({ tipo: 'gasto', monto: -monto, concepto: 'Compra del anaquel: ' + bought.map((b) => b.name).join(', '), de: s.pc.de, frente: 'María' }, x), ...s.gastos];
-      }
-      act(patch, 'Compra registrada: se sumó al anaquel' + (bought.some((b) => b.porComprar) ? '. Toca Editar en lo nuevo para poner cuánto se usa' : '') + (monto > 0 ? ' y se descontó ' + fmt0(monto) : ''), { title: '¡Anaquel surtido!', line: bought.map((b) => b.name).join(', ') + (monto > 0 ? ' · pagaste ' + fmt0(monto) + ' con ' + ctaName(s.pc.de).toLowerCase() : ''), color: '#079455' });
+    // ---- pedido corto y "Llegó" (el anaquel no toca el dinero: el gasto se anota en Dinero) ----
+    const esBajo = (a) => (a.gasto === 'ojo' ? a.nivel === 'Queda poco' || a.nivel === 'Se acabó' : a.d <= 5 || a.bajoMin);
+    const pedidoItems = s.inv.filter((a) => a.activo !== false).map((a) => invC.find((x) => x.id === a.id) || { ...a, qtyTxt: 'sin datos todavía', est: 0, d: 0 })
+      .filter((a) => a.porComprar || a.ped || esBajo(a)).sort((p, q) => (q.porComprar ? 1 : 0) - (p.porComprar ? 1 : 0) || p.d - q.d);
+    const pedido = pedidoItems.map((a) => ({ name: a.name, qtyTxt: a.porComprar ? 'anotado a mano · sin datos' : (a.gasto === 'ojo' ? a.nivel : 'quedan ' + a.qtyTxt + (a.d < 999 ? ' · ' + a.left : '')) + (a.ped && !esBajo(a) ? ' · lo pusiste tú' : ''), color: a.porComprar ? 'var(--ac)' : a.color || RED, manual: !!a.ped && !a.porComprar, quitar: () => set({ inv: updInv(a.id, () => ({ ped: false })) }) }));
+    const pedidoOtros = invC.filter((a) => !pedidoItems.some((p) => p.id === a.id)).sort((p, q) => p.d - q.d).map((a) => ({ name: a.name, sub: a.gasto === 'ojo' ? a.nivel : 'quedan ' + a.qtyTxt + (a.d < 999 ? ' · ' + a.left : ''), poner: () => set({ inv: updInv(a.id, () => ({ ped: true })) }) }));
+    const llUnidad = (a) => (a.gasto === 'ojo' ? '' : a.cuenta === 'paq' && num(a.paq) > 0 ? plural(a.envase || 'caja', 2) : a.cuenta === 'solopaq' || a.porComprar ? 'paquetes' : a.unidad || 'piezas');
+    const ll = s.ll || {};
+    const llOrden = s.inv.filter((a) => a.activo !== false).slice().sort((p, q) => (pedidoItems.some((x) => x.id === q.id) ? 1 : 0) - (pedidoItems.some((x) => x.id === p.id) ? 1 : 0) || String(p.name).localeCompare(q.name, 'es'));
+    const llegoLista = llOrden.map((a) => { const n = num(ll[a.id]), ojo = a.gasto === 'ojo'; return { name: a.name, sub: ojo ? 'a ojo · queda como "Lleno"' : 'en ' + llUnidad(a) + (pedidoItems.some((x) => x.id === a.id) ? ' · está en el pedido' : ''), n: ojo ? (n ? '✓' : '') : String(n), ojo, noOjo: !ojo, on: n ? 'on' : '', toggle: () => set({ ll: { ...ll, [a.id]: n ? 0 : 1 } }), menos: () => set({ ll: { ...ll, [a.id]: Math.max(0, n - 1) } }), mas: () => set({ ll: { ...ll, [a.id]: n + 1 } }), aria: a.name }; });
+    const llN = Object.keys(ll).filter((k) => num(ll[k]) > 0).length;
+    const guardarLlego = () => {
+      const ids = Object.keys(ll).filter((k) => num(ll[k]) > 0).map(Number); if (!ids.length) { toastErr('Marca con + lo que llegó.'); return; }
+      const txt = [];
+      const inv = s.inv.map((x) => {
+        if (!ids.includes(x.id)) return x;
+        const n = num(ll[x.id]), log = [...(x.lleg || []), { f: TISO, n }].slice(-60);
+        if (x.gasto === 'ojo') { txt.push(x.name); return { ...x, nivel: 'Lleno', ped: false, lleg: log }; }
+        const c = n * (x.cuenta === 'paq' && num(x.paq) > 0 ? num(x.paq) : 1);
+        txt.push(UNO(n) + ' ' + (n === 1 ? llUnidad(x).replace(/e?s$/, '').replace(/aj$/, 'aja') : llUnidad(x)) + ' de ' + x.name);
+        return x.porComprar ? { ...x, qty: c, qtyF: TISO, usos: { [TISO]: 0 }, porComprar: false, ped: false, gasto: x.gasto || 'uso', lleg: log } : { ...x, qty: num(x.qty) + c, ped: false, lleg: log };
+      });
+      act({ inv, ll: {}, sheet: null }, 'Llegó: ' + txt.join(', ') + '.' + (ids.some((id) => (s.inv.find((x) => x.id === id) || {}).porComprar) ? ' En lo nuevo toca Editar para decir cómo se gasta.' : ''), { title: '¡Anaquel surtido!', line: txt.join(', '), color: '#079455' });
     };
-    const exportTxt = 'Pedido para María:\n' + pedidoItems.map((a) => '• ' + a.name + ' (quedan ' + a.qtyTxt + ')' + (a.obs ? ' — ' + a.obs : '')).join('\n');
+    const exportTxt = 'Pedido para María:\n' + pedidoItems.map((a) => '• ' + a.name + (a.porComprar ? '' : ' (' + (a.gasto === 'ojo' ? a.nivel.toLowerCase() : 'quedan ' + a.qtyTxt) + ')') + (a.obs ? ' — ' + a.obs : '')).join('\n');
     const copiarPedido = () => { try { navigator.clipboard && navigator.clipboard.writeText(exportTxt); } catch (e) { } set({ copied: true }); setTimeout(() => this.setState({ copied: false }), 2500); };
+
+    // ---- gráficas del anaquel ----
+    // Gasto por día: lo que se repartió entre dos conteos (sin picos), o lo que se marcó (tomas), o el promedio diario.
+    const consDia = (a, iso) => {
+      const tr = (a.tramos || []).find((t) => iso >= t.d && iso < t.h);
+      if (tr) return tr.t / Math.max(1, dd(P0(tr.d), P0(tr.h)));
+      if (a.gasto === 'horario') { let t = 0, hay = false; Object.keys(a.tomas || {}).forEach((k) => { if (k.slice(0, 10) === iso && a.tomas[k].st === 'dada') { hay = true; t += num(a.tomas[k].c) || num(((a.dosis || []).find((x) => x.h === k.slice(11)) || {}).c) || 1; } }); return hay || iso >= (a.qtyF || TISO) ? t : null; }
+      if (a.gasto === 'necesita') { const v = (a.tomasN || []).filter((x) => x.t.slice(0, 10) === iso).reduce((t, x) => t + num(x.c), 0); return v || iso >= (a.qtyF || TISO) ? v : null; }
+      if (a.gasto === 'conteo' || a.gasto === 'ojo') return null;
+      if (!a.qtyF || iso < a.qtyF || iso > TISO) return null;
+      const an = num((a.usos || {})[iso]); return iso === TISO || iso === a.qtyF ? an : Math.max(num(a.uso), an);
+    };
+    const grVista = s.grVista || 'dias', grPer = s.grPer || 'Semana';
+    const grItems = invC.filter((a) => a.gasto !== 'ojo');
+    const grSel = grItems.find((a) => a.id === s.grItem) || grItems[0] || null;
+    let grBars = [], grTrend = '', grUnidad = '';
+    if (grSel) {
+      grUnidad = grSel.cuenta === 'solopaq' ? 'paquetes' : grSel.unidad || 'piezas';
+      const buckets = [];
+      if (grPer === 'Semana') { const lun = addD(TODAY, -((TODAY.getDay() + 6) % 7)); for (let i = 7; i >= 0; i--) { const d0 = addD(lun, -7 * i); buckets.push({ ini: d0, dias: 7, lbl: d0.getDate() + ' ' + MES[d0.getMonth()] }); } }
+      else { for (let i = 5; i >= 0; i--) { const ini = new Date(TODAY.getFullYear(), TODAY.getMonth() - i, 1), fin = new Date(ini.getFullYear(), ini.getMonth() + 1, 1); buckets.push({ ini, dias: dd(ini, fin), lbl: MES[ini.getMonth()] }); } }
+      const vals = buckets.map((b) => { let t = 0, hay = false; for (let k = 0; k < b.dias; k++) { const d = addD(b.ini, k); if (d > TODAY) break; const v = consDia(grSel, ISO(d)); if (v != null) { hay = true; t += v; } } return hay ? t : null; });
+      const mx = Math.max(1e-9, ...vals.filter((v) => v != null));
+      const sel = s.grBar != null ? s.grBar : vals.length - 1;
+      grBars = buckets.map((b, i) => ({ lbl: b.lbl, h: vals[i] == null ? '0%' : Math.max(3, (vals[i] / mx) * 100) + '%', vacio: vals[i] == null, lleno: vals[i] != null, txt: vals[i] == null ? '' : UNO(Math.round(vals[i] * 2) / 2), ver: i === sel && vals[i] != null, pick: () => set({ grBar: i }), color: i === sel ? 'var(--ac)' : 'color-mix(in srgb, var(--ac) 55%, var(--sf))', aria: (grPer === 'Semana' ? 'Semana del ' : '') + b.lbl + ': ' + (vals[i] == null ? 'sin datos' : UNO(vals[i]) + ' ' + grUnidad) }));
+      const conDatos = vals.map((v, i) => [v, i]).filter((x) => x[0] != null && x[1] < vals.length - 1);
+      if (conDatos.length >= 2) { const ult = conDatos[conDatos.length - 1][0], prev = conDatos.slice(0, -1).reduce((t, x) => t + x[0], 0) / (conDatos.length - 1); const r = prev > 0 ? (ult - prev) / prev : 0; grTrend = r > 0.15 ? 'Va subiendo: ' + (grPer === 'Semana' ? 'la semana pasada' : 'el mes pasado') + ' gastó ' + Math.round(r * 100) + '% más que antes.' : r < -0.15 ? 'Va bajando: ' + (grPer === 'Semana' ? 'la semana pasada' : 'el mes pasado') + ' gastó ' + Math.round(-r * 100) + '% menos que antes.' : 'Se mantiene parecido.'; }
+      else grTrend = 'Todavía hay pocos datos: la gráfica se va llenando conforme uses la app.';
+    }
+    const grDias = invC.filter((a) => a.gasto !== 'ojo' && a.d < 999).sort((p, q) => p.d - q.d).map((a) => ({ name: a.name, dias: a.d < 1 ? 'hoy' : Math.floor(a.d) + (Math.floor(a.d) === 1 ? ' día' : ' días'), w: Math.max(2, Math.min(100, (a.d / 60) * 100)) + '%', color: a.color, estado: a.d <= 3 ? 'urgente' : a.d <= 10 ? 'pronto' : 'bien' }));
+    const grSin = invC.filter((a) => a.gasto !== 'ojo' && a.d >= 999).map((a) => a.name).join(', ');
 
     // ---- hoja de movimientos (gasto, ingreso, mover, pago, ajuste) ----
     const MF0 = { tipo: 'gasto', monto: '', fecha: TISO, concepto: '', de: 'Débito', medio: 'Digital', frente: 'María', a: 'Débito', origen: 'Clases', comision: '', tasa: '', deuda: 'Tarjeta', quinc: false };
@@ -1491,7 +1530,11 @@ export class Component extends DCLogic {
       hasContar: !!contar, contarV: contarVals(contar), cq, cqSet,
       niHead: ni.id != null ? (ni.porComprar ? 'Completar: ya lo compré' : 'Editar insumo') : 'Nuevo insumo', niBtn: ni.id != null ? 'Guardar cambios' : 'Agregar al anaquel', niEditing: ni.id != null,
       showPedido: s.sheet === 'pedido', openPedido: () => set({ sheet: 'pedido', showExport: false }), pedido, hasPedido: pedidoItems.length > 0, pedidoVacio: pedidoItems.length === 0, pedidoCount: pedidoItems.length,
-      pedidoResumen: pedidoItems.map((a) => a.name).join(', '), pc: s.pc, pcMonto: (e) => set({ pc: { ...s.pc, monto: e.target.value } }), pcDe: (e) => set({ pc: { ...s.pc, de: e.target.value } }), registrarCompra,
+      pedidoResumen: pedidoItems.map((a) => a.name).join(', '), pedidoOtros, hasPedidoOtros: pedidoOtros.length > 0, verTodoPed: !!s.verTodoPed, toggleVerTodo: () => set({ verTodoPed: !s.verTodoPed }), verTodoLbl: s.verTodoPed ? 'Ocultar lo demás' : 'Ver todo (' + pedidoOtros.length + ')',
+      showLlego: s.sheet === 'llego', openLlego: () => set({ sheet: 'llego', ll: {} }), llegoLista, llN, guardarLlego, llBtn: llN ? 'Guardar lo que llegó (' + llN + ')' : 'Guardar lo que llegó',
+      showGraf: s.sheet === 'graf', openGraf: () => set({ sheet: 'graf', grBar: null }), grVistas: [['Qué se acaba primero', 'dias'], ['Cuánto se gasta', 'gasto']].map(([name, v]) => ({ name, on: grVista === v ? 'on' : '', pick: () => set({ grVista: v }) })), grEsDias: grVista === 'dias', grEsGasto: grVista !== 'dias',
+      grDias, hasGrDias: grDias.length > 0, grSin, hasGrSin: !!grSin, grBars, grTrend, grUnidad, hasGrSel: !!grSel, grSelName: grSel ? grSel.name : '',
+      grItems: grItems.map((a) => ({ name: a.name, on: grSel && grSel.id === a.id ? 'on' : '', pick: () => set({ grItem: a.id, grBar: null }) })), grPers: ['Semana', 'Mes'].map((name) => ({ name: name === 'Semana' ? 'Por semana' : 'Por mes', on: grPer === name ? 'on' : '', pick: () => set({ grPer: name, grBar: null }) })),
       showExport: s.showExport, toggleExport: () => set({ showExport: !s.showExport }), exportLabel: s.showExport ? 'Ocultar lista' : 'Ver lista', exportTxt, copiarPedido, copiarLabel: s.copied ? 'Copiado ✓' : 'Copiar para WhatsApp',
       showBuscar: s.sheet === 'buscar', openBuscar: () => set({ sheet: 'buscar', q: '' }), q: s.q, setQ: (e) => set({ q: e.target.value }), qRes, qEmpty: !qn, qNone: !!qn && qRes.length === 0, qHas: qRes.length > 0,
       showSheetList: ['filt', 'custom', 'hist', 'info', 'paus'].includes(s.sheet), hasPaus: nPaus > 0, nPaus, openPaus: () => set({ sheet: 'paus' }), sheetTitle, sheetHint, sheetItems, sheetHasItems: sheetItems.length > 0,
