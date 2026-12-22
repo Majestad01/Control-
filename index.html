@@ -360,6 +360,20 @@
 <sc-if value="{{ct.isGuardado}}" hint-placeholder-val="{{ false }}"><div class="card" style="display:flex;flex-direction:column;gap:10px"><span style="align-self:flex-start;font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--mut);background:var(--sf2);padding:4px 8px;border-radius:6px">GUARDADO · NO CUENTA EN "CUÁNTO HAY"</span><label class="fld">Dónde está<input class="inp" placeholder="Ej. sobre en el cajón, cuenta de ahorro" value="{{ct.donde}}" onChange="{{ct.setDonde}}"></label><label class="fld">De dónde salió<input class="inp" placeholder="Ej. aguinaldo, venta" value="{{ct.origen}}" onChange="{{ct.setOrigen}}"></label></div></sc-if>
 <sc-if value="{{ct.hasMedios}}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-direction:column;gap:6px"><p class="lbl">Sus dos tarjetas</p><div class="row" style="gap:8px"><sc-for list="{{ct.medios}}" as="m" hint-placeholder-count="2"><div class="stat" style="flex:1"><p class="hint">{{m.name}}</p><div style="font-size:14px;font-weight:600">{{m.txt}}</div></div></sc-for></div></div></sc-if>
 <div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{ct.actions}}" as="a" hint-placeholder-count="2"><button onClick="{{a.go}}" class="{{a.cls}}" style="flex:1 1 40%">{{a.name}}</button></sc-for></div>
+<sc-if value="{{ct.isCr}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:8px"><p class="lbl">Cortes de la tarjeta</p>
+<sc-if value="{{ct.tfEdit}}" hint-placeholder-val="{{ false }}"><div class="card" style="display:flex;flex-direction:column;gap:10px"><p style="margin:0;font-size:14px;line-height:1.45">Pon o confirma las fechas de tu tarjeta (las ves en tu estado de cuenta). Con ellas la app acomoda cada compra en su corte.</p>
+<div class="row" style="gap:8px;align-items:flex-end"><label class="fld" style="flex:1">Día de corte<input class="inp" inputMode="numeric" placeholder="20" value="{{tf.corte}}" onChange="{{tfSet.corte}}"></label><label class="fld" style="flex:1">Día límite de pago<input class="inp" inputMode="numeric" placeholder="10" value="{{tf.pago}}" onChange="{{tfSet.pago}}"></label></div>
+<div class="row" style="gap:8px"><button onClick="{{tfGuardar}}" class="btn sm" style="flex:1">Guardar fechas</button><sc-if value="{{ct.tfHasCancel}}" hint-placeholder-val="{{ false }}"><button onClick="{{ct.tfCancel}}" class="btn2 sm" style="flex:1">Cancelar</button></sc-if></div></div></sc-if>
+<sc-if value="{{ct.tfVer}}" hint-placeholder-val="{{ true }}"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><span class="hint" style="font-size:14px">{{ct.tfTxt}}</span><button onClick="{{ct.tfCambiar}}" class="btn2 sm">Cambiar</button></div></sc-if>
+<sc-for list="{{ct.cortes}}" as="k" hint-placeholder-count="2"><div class="card" style="display:flex;flex-direction:column;gap:8px">
+<div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px"><div><b style="font-size:16px">{{k.name}}</b><br><span class="hint">{{k.sub}}</span></div><b style="font-size:17px;white-space:nowrap">{{k.total}}</b></div>
+<sc-if value="{{k.noRows}}" hint-placeholder-val="{{ false }}"><span class="hint">Nada registrado en este corte.</span></sc-if>
+<sc-if value="{{k.hasRows}}" hint-placeholder-val="{{ true }}"><div class="list"><sc-for list="{{k.rows}}" as="r" hint-placeholder-count="2"><button onClick="{{r.go}}" class="li"><span style="flex:1;font-size:15px;font-weight:500">{{r.title}}<br><span class="hint" style="font-weight:400">{{r.sub}}</span></span><span style="font-weight:600;color:{{r.c}};white-space:nowrap">{{r.v}}</span></button></sc-for></div></sc-if>
+</div></sc-for>
+<sc-if value="{{ct.hayTF}}" hint-placeholder-val="{{ true }}"><p class="tip" style="font-size:13px;margin:0">Aquí ves lo que registras con esta tarjeta y lo programado (en gris). Lo que ya debías antes de usar la app no se separa por corte. Toca una compra para cambiarle la fecha, los meses o moverla de corte.</p></sc-if>
+</div>
+</sc-if>
 <div style="display:flex;flex-direction:column;gap:8px"><p class="lbl">{{ct.cargosLbl}}</p>
 <sc-if value="{{ct.noCargos}}" hint-placeholder-val="{{ false }}"><div class="tip" style="font-size:14px">{{ct.cargosVacio}}</div></sc-if>
 <sc-if value="{{ct.hasCargos}}" hint-placeholder-val="{{ true }}"><div class="list"><sc-for list="{{ct.cargos}}" as="e" hint-placeholder-count="2"><button onClick="{{e.open}}" class="li"><span style="width:10px;height:10px;border-radius:5px;background:{{e.color}};flex:none"></span><span style="flex:1;font-size:15px;font-weight:500">{{e.title}}<br><span class="hint" style="font-weight:400">{{e.sub}}</span></span><span style="display:flex;flex-direction:column;align-items:flex-end"><span style="font-size:14px;font-weight:700">{{e.amt}}</span><span class="hint">{{e.right}}</span></span></button></sc-for></div></sc-if>
@@ -599,6 +613,9 @@
 <div style="display:flex;flex-direction:column;gap:12px">
 <label class="fld">En qué<input class="inp" placeholder="Comida para mamá (Uber)" value="{{mf.concepto}}" onChange="{{mfSet.concepto}}"></label>
 <label class="fld">De dónde salió<select class="inp" value="{{mf.de}}" onChange="{{mfSet.de}}"><option>Débito</option><option value="Tarjeta">Tarjeta de crédito</option><option>Efectivo</option><option>Dinero reunido</option><option>Dinero de María</option></select></label>
+<sc-if value="{{mfEsTdc}}" hint-placeholder-val="{{ false }}"><div class="fld">¿Cómo la pagaste?<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{mfFormas}}" as="f" hint-placeholder-count="2"><button onClick="{{f.pick}}" class="chip {{f.on}}">{{f.name}}</button></sc-for></div></div>
+<sc-if value="{{mfEsMeses}}" hint-placeholder-val="{{ false }}"><div class="row" style="gap:8px;align-items:flex-end"><label class="fld" style="flex:1">A cuántos meses<input class="inp" inputMode="numeric" placeholder="12" value="{{mf.meses}}" onChange="{{mfSet.meses}}"></label><label class="fld" style="flex:1">Mensualidad (opcional)<input class="inp" inputMode="decimal" placeholder="$ 0" value="{{mf.mens}}" onChange="{{mfSet.mens}}"></label></div><p class="hint" style="margin:0">{{mfMensTxt}}</p></sc-if>
+<p class="tip" style="margin:0;font-size:14px">🗓 {{mfCorteTxt}}</p></sc-if>
 <sc-if value="{{mfMedioShow}}" hint-placeholder-val="{{ true }}"><div class="fld">¿Con cuál de las dos?<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{mfMedios}}" as="f" hint-placeholder-count="2"><button onClick="{{f.pick}}" class="chip {{f.on}}">{{f.name}}</button></sc-for></div></div></sc-if>
 <div class="fld">Para qué<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{mfFrentes}}" as="f" hint-placeholder-count="5"><button onClick="{{f.pick}}" class="chip {{f.on}}">{{f.name}}</button></sc-for></div></div>
 <label class="btn2" style="display:flex;align-items:center;justify-content:center;gap:8px;position:relative"><input type="file" accept="image/*,application/pdf" class="file" onChange="{{addFiles}}">+ Foto del ticket (opcional)</label>
@@ -646,6 +663,19 @@
 <sc-if value="{{mfHasErr}}" hint-placeholder-val="{{ false }}"><p style="margin:0;font-size:14px;color:var(--red);font-weight:600">✕ {{mfErr}}</p></sc-if>
 <sc-if value="{{mfHasEf}}" hint-placeholder-val="{{ false }}"><div class="stat" style="display:flex;flex-direction:column;gap:3px;padding:10px 12px"><span class="hint" style="font-weight:600">Así queda</span><sc-for list="{{mfEf}}" as="x" hint-placeholder-count="2"><span style="font-size:14px">{{x.k}}: {{x.a}} → <b style="color:{{x.c}}">{{x.b}}</b></span></sc-for><sc-if value="{{mfHasNota}}" hint-placeholder-val="{{ false }}"><span style="font-size:13px;font-weight:600">{{mfNota}}</span></sc-if></div></sc-if>
 <button onClick="{{mfGuardar}}" class="btn" style="opacity:{{mfBtnOp}}">{{mfBtn}}</button>
+</div></div>
+</sc-if>
+
+<sc-if value="{{showCc}}" hint-placeholder-val="{{ false }}">
+<div class="sheet" onClick="{{closeAll}}"><div class="panel" onClick="{{stop}}">
+<div class="row" style="justify-content:space-between"><div><p class="hint">Acomodar en su corte · {{ccMonto}}</p><h2 style="margin:2px 0 0;font-size:19px">{{ccTitle}}</h2></div><button onClick="{{closeAll}}" aria-label="Cerrar" class="btn2" style="width:48px;padding:0">×</button></div>
+<p class="tip">Corrige lo que haga falta. No se duplica la compra ni cambia lo que debes.</p>
+<label class="fld">Fecha de la compra<input type="date" class="inp" value="{{cc.fecha}}" onChange="{{ccSet.fecha}}"></label>
+<sc-if value="{{ccEsGasto}}" hint-placeholder-val="{{ true }}"><div class="fld">¿Cómo la pagaste?<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{ccFormas}}" as="f" hint-placeholder-count="2"><button onClick="{{f.pick}}" class="chip {{f.on}}">{{f.name}}</button></sc-for></div></div></sc-if>
+<sc-if value="{{ccEsMeses}}" hint-placeholder-val="{{ false }}"><div class="row" style="gap:8px;align-items:flex-end"><label class="fld" style="flex:1">A cuántos meses<input class="inp" inputMode="numeric" placeholder="12" value="{{cc.meses}}" onChange="{{ccSet.meses}}"></label><label class="fld" style="flex:1">Mensualidad (opcional)<input class="inp" inputMode="decimal" placeholder="$ 0" value="{{cc.mens}}" onChange="{{ccSet.mens}}"></label></div><p class="hint" style="margin:0">{{ccMensTxt}}</p></sc-if>
+<div class="fld">¿En qué corte entra?<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{ccAjs}}" as="f" hint-placeholder-count="3"><button onClick="{{f.pick}}" class="chip {{f.on}}">{{f.name}}</button></sc-for></div><span class="hint">Si compraste el mero día del corte, el banco a veces la pasa al siguiente: muévela aquí.</span></div>
+<p class="tip" style="margin:0;font-size:14px">🗓 {{ccCorteTxt}}</p>
+<button onClick="{{ccGuardar}}" class="btn">Guardar</button>
 </div></div>
 </sc-if>
 
