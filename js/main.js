@@ -3,7 +3,7 @@ import { crearPlantilla } from './plantilla.js';
 import { Component, GUARDAR, ESTADO_VACIO, CFG0, migrar } from './logica.js';
 import { cargarEstado, guardarEstado, agregarRespaldo, listarRespaldos, leerRespaldo, pedirQueNoSeBorre } from './almacen.js';
 
-export const VERSION = '1.5.0 · anaquel: pastillas, paquetes y por comprar';
+export const VERSION = '1.5.1 · elegir uno ya registrado';
 const raiz = document.getElementById('app');
 const pintarPlantilla = crearPlantilla(document.getElementById('tpl'));
 

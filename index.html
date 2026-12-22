@@ -688,6 +688,16 @@
 </div></div>
 </sc-if>
 
+<sc-if value="{{showEg}}" hint-placeholder-val="{{ false }}">
+<div class="sheet" onClick="{{closeAll}}"><div class="panel" onClick="{{stop}}">
+<div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px"><div style="min-width:0;flex:1"><button onClick="{{egVolver}}" class="lnk">‹ Volver</button><h2 style="margin:2px 0 0;font-size:19px">Elegir uno ya registrado</h2><p class="hint">{{egTitulo}}</p></div><button onClick="{{closeAll}}" aria-label="Cerrar" class="btn2" style="width:48px;padding:0;flex:none">×</button></div>
+<div class="seg"><sc-for list="{{egFiltros}}" as="f" hint-placeholder-count="5"><button onClick="{{f.pick}}" class="{{f.on}}">{{f.name}}</button></sc-for></div>
+<sc-if value="{{noEg}}" hint-placeholder-val="{{ false }}"><p class="tip">No hay nada registrado de ese tipo. Usa los botones de "+" para anotarlo nuevo.</p></sc-if>
+<sc-if value="{{hasEg}}" hint-placeholder-val="{{ true }}"><div class="list"><sc-for list="{{egLista}}" as="e" hint-placeholder-count="3"><button onClick="{{e.pick}}" class="li"><span style="width:10px;height:10px;border-radius:5px;background:{{e.color}};flex:none"></span><span style="flex:1;display:flex;flex-direction:column;gap:2px;text-align:left"><span style="font-size:15px;font-weight:500">{{e.name}}</span><span class="hint">{{e.sub}}</span></span><span class="mut" style="font-size:20px">›</span></button></sc-for></div></sc-if>
+<p class="hint">Se liga el mismo registro, sin duplicarlo, con el avance que ya tenga.</p>
+</div></div>
+</sc-if>
+
 <sc-if value="{{showDj}}" hint-placeholder-val="{{ false }}">
 <div class="sheet" onClick="{{closeAll}}"><div class="panel" onClick="{{stop}}">
 <div class="row" style="justify-content:space-between"><div><p class="hint">{{djTitulo}}</p><h2 style="margin:2px 0 0;font-size:19px">¿Qué te dijeron?</h2></div><button onClick="{{closeAll}}" aria-label="Cerrar" class="btn2" style="width:48px;padding:0;flex:none">×</button></div>

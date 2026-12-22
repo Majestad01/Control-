@@ -1030,7 +1030,7 @@ export class Component extends DCLogic {
       det.setPaso = (e) => set({ pasoTxt: e.target.value });
       det.agregarPaso = () => { const t = String(s.pasoTxt || '').trim(); if (!t) { toastErr('Escribe el paso, por ejemplo: sacar copia del tarjetón.'); return; } act({ items: updCita(s.items, id, (c) => ({ ...c, antes: [...(c.antes || []), { id: Date.now(), t, ok: false }] })), pasoTxt: '' }, 'Paso agregado antes de la cita: ' + t, null, id); };
       const base = { unidad: dc.unidad, depto: dc.depto, medico: dc.medico, ref: dc.ref, vaMaria: !!dc.vaMaria, tieneFecha: false };
-      det.antesNuevo = [['Estudio', '+ Estudio'], ['Trámite', '+ Trámite'], ['Cita', '+ Otra cita']].map(([tipo, name]) => ({ name, pick: () => openCita({ ...base, tipo, depto: tipo === 'Estudio' ? '' : dc.depto, medico: tipo === 'Estudio' ? '' : dc.medico, ref: '', paraCita: id }) }));
+      det.antesNuevo = [{ name: 'Elegir registrado', pick: () => set({ sheet: 'elegir', eg: { modo: 'antes', para: id, filt: 'Todo' } }) }].concat([['Estudio', '+ Estudio'], ['Trámite', '+ Trámite'], ['Solicitud', '+ Solicitud'], ['Cita', '+ Otra cita']].map(([tipo, name]) => ({ name, pick: () => openCita({ ...base, tipo, depto: tipo === 'Estudio' ? '' : dc.depto, medico: tipo === 'Estudio' ? '' : dc.medico, ref: '', paraCita: id, ...(tipo === 'Solicitud' ? { papelesTxt: 'Tarjetón\nHoja de solicitud del seguro' } : {}) }) })));
       // resultado y qué sigue
       det.resLbl = dc.tipo === 'Estudio' ? 'Resultado (cuando salga)' : 'Qué te dijeron';
       det.resVal = s.resTxt != null ? s.resTxt : dc.resultado || '';
@@ -1044,6 +1044,7 @@ export class Component extends DCLogic {
         { name: 'Preguntar al médico', pick: sigueCon({ tipo: 'Cita', nota: 'Preguntar qué sigue' + (dc.resultado || s.resTxt ? ' con el resultado de: ' + detIt.title : '') }) },
         { name: 'Una solicitud', pick: sigueCon({ tipo: 'Solicitud', pide: 'Cita', medico: '', ref: '', papelesTxt: 'Tarjetón\nHoja de solicitud del seguro' }) },
         { name: 'Incapacidad', pick: () => { const items = conRes(s.items); if (items !== s.items) act({ items, sheet: 'incap', inc: INC0(), resTxt: null }, 'Resultado guardado. Ahora registra la incapacidad.', null, id); else set({ sheet: 'incap', inc: INC0() }); } },
+        { name: 'Elegir registrado', pick: () => { const items = conRes(s.items), o = { sheet: 'elegir', eg: { modo: 'sigue', para: id, filt: 'Todo' } }; if (items !== s.items) act({ items, resTxt: null, ...o }, 'Resultado guardado. Elige lo que sigue.', null, id); else set(o); } },
         { name: 'Nada por ahora', pick: () => act({ items: updCita(conRes(s.items), id, (c) => ({ ...c, siguiente: 'nada' })), resTxt: null }, 'Anotado: por ahora no sigue nada después de ' + detIt.title, null, id) }
       ];
       det.hasSigue = !esSolX(dc) && !detIt.sinFecha && (et.listo || citaHecha(detIt) || P0(detIt.start) <= TODAY || !!dc.resultado);
@@ -1134,7 +1135,7 @@ export class Component extends DCLogic {
       const solTram = () => openCita({ tipo: 'Solicitud', pide: esInc ? 'Incapacidad' : 'Trámite', pideQue: esInc ? 'incapacidad de María' : tr.name, tramIdx: i, papelesTxt: 'Tarjetón\nCredencial' + (esInc ? '' : '\nHoja de solicitud del seguro'), tieneFecha: false });
       det.actions = (esInc ? [{ name: 'Registrar incapacidad', go: () => openInc() }] : [])
         .concat(l ? [{ name: 'Ver lo anotado', go: openDet(l, P0(l.start)) }] : [])
-        .concat([{ name: esInc ? 'Ir a pedirla (solicitud)' : 'Anotar solicitud', go: solTram }])
+        .concat([{ name: esInc ? 'Ir a pedirla (solicitud)' : 'Anotar solicitud', go: solTram }, { name: 'Elegir registrado', go: () => set({ sheet: 'elegir', eg: { modo: 'tram', para: i, filt: 'Todo' } }) }])
         .concat(esInc ? [] : [{ name: e.ok ? 'Todavía no está listo' : 'Ya quedó listo', go: () => act({ tramEst: { ...tramEst, [i]: { ...e, ok: !e.ok } }, sheet: null }, (e.ok ? 'Pendiente otra vez: ' : 'Listo: ') + tr.name) }])
         .concat([{ name: 'Ver expediente', go: () => set({ sheet: 'info', info: 'Expediente' }) }]);
       det.hideRes = true;
@@ -1144,6 +1145,20 @@ export class Component extends DCLogic {
     const nSolic = CITAS.filter((it) => it.activo !== false && it.cita.tipo === 'Solicitud' && !etapaDe(it).listo).length;
     const citasResumen = [nPorHacer ? nPorHacer + ' por ir a hacer, sin fecha' : '', nSolic ? nSolic + (nSolic === 1 ? ' solicitud abierta' : ' solicitudes abiertas') : ''].filter(Boolean).join(' · ') || 'Todo con fecha';
     det.verRes = !det.hideRes;
+    // ---- elegir algo ya registrado para ligarlo (sin duplicarlo) ----
+    const eg = s.eg || null, egPara = eg && eg.modo !== 'tram' ? itemDe(eg.para) : null;
+    const egYa = new Set(eg && eg.modo === 'antes' && egPara ? (egPara.cita.antes || []).map((q) => q.link).filter((x) => x != null) : []);
+    const egVolver = () => (eg && eg.modo === 'tram' ? set({ sheet: 'det', det: { tram: eg.para }, res: null, eg: null }) : egPara ? set({ sheet: 'det', det: { id: egPara.id, iso: egPara.start }, res: null, resTxt: null, eg: null }) : set({ sheet: null, eg: null }));
+    const egFiltSel = (eg && eg.filt) || 'Todo';
+    const egLista = !eg ? [] : CITAS.filter((it) => it.activo !== false && !it.ambDe && it.id !== (eg.modo === 'tram' ? null : eg.para) && !egYa.has(it.id) && (egFiltSel === 'Todo' || it.cita.tipo === egFiltSel))
+      .sort((p, q) => (etapaDe(p).listo - etapaDe(q).listo) || (!!q.sinFecha - !!p.sinFecha) || (P0(q.start) - P0(p.start)))
+      .map((it) => ({ name: it.title, sub: (it.sinFecha ? 'sin fecha' : whenTxt(P0(it.start))) + ' · ' + etapaDe(it).t, color: CTIPOS[it.cita.tipo] || 'var(--ac)', pick: () => {
+        if (eg.modo === 'antes' && egPara) act({ items: updCita(s.items, egPara.id, (c) => ({ ...c, antes: [...(c.antes || []), { id: Date.now(), t: it.title, link: it.id, ok: false }] })), sheet: 'det', det: { id: egPara.id, iso: egPara.start }, eg: null, detTog: { ...(s.detTog || {}), antes: true } }, 'Ligado antes de la cita: ' + it.title + ' (con el avance que ya tiene).', null, egPara.id);
+        else if (eg.modo === 'sigue' && egPara) act({ items: updCita(updCita(s.items, egPara.id, (c) => ({ ...c, siguiente: it.id })), it.id, (c) => ({ ...c, vieneDe: c.vieneDe || egPara.id })), sheet: 'det', det: { id: egPara.id, iso: egPara.start }, eg: null }, 'Lo que sigue: ' + it.title, null, egPara.id);
+        else if (eg.modo === 'tram') act({ tramEst: { ...(s.tramEst || {}), [eg.para]: { ...((s.tramEst || {})[eg.para] || {}), link: it.id } }, sheet: 'det', det: { tram: eg.para }, eg: null }, 'Ligado a ' + ((TRAM[eg.para] || {}).name || 'el camino') + ': ' + it.title);
+      } }));
+    const egFiltros = ['Todo', 'Solicitud', 'Cita', 'Estudio', 'Trámite'].map((name) => ({ name: name === 'Todo' ? 'Todo' : name === 'Solicitud' ? 'Solic.' : name + 's', on: egFiltSel === name ? 'on' : '', pick: () => set({ eg: { ...eg, filt: name } }) }));
+    const egTitulo = !eg ? '' : eg.modo === 'antes' ? 'Va antes de: ' + (egPara ? egPara.title : '') : eg.modo === 'sigue' ? 'Sigue después de: ' + (egPara ? egPara.title : '') : 'Para: ' + ((TRAM[eg.para] || {}).name || '');
     const NI0 = { id: null, name: '', tipo: 'Higiene', qty: '', uso: '', unidad: 'piezas', obs: '', cuenta: 'pz', envase: 'caja', paq: '', qtyP: '', gasto: 'uso', dosis: [], btnUso: false, btnTxt: '', porComprar: false };
     const niDe = (a) => { const pq = a.cuenta === 'paq' && num(a.paq) > 0 ? num(a.paq) : 0, est = Math.max(0, num(a.qty) - consumoDe(a)), full = pq ? Math.floor((est + 1e-9) / pq) : 0; return { ...NI0, id: a.id, name: a.name, tipo: a.tipo, qty: a.porComprar ? '' : String(Math.round((est - full * pq) * 100) / 100), qtyP: pq ? String(full) : '', uso: String(a.uso || ''), unidad: a.unidad || 'piezas', obs: a.obs || '', cuenta: a.cuenta || (a.porComprar ? 'solopaq' : 'pz'), envase: a.envase || 'caja', paq: a.paq ? String(a.paq) : '', gasto: a.gasto || 'uso', dosis: (a.dosis || []).map((x) => ({ h: x.h, c: String(x.c) })), btnUso: !!a.btnUso, btnTxt: a.btnTxt || '', porComprar: !!a.porComprar }; };
     const ni = { ...NI0, ...s.ni }, nv = (k) => (e) => set({ ni: { ...ni, [k]: e.target.value } }), niUp = (o) => set({ ni: { ...ni, ...o } });
@@ -1418,6 +1433,7 @@ export class Component extends DCLogic {
       ],
       tramites: TRAM.map((tr, i) => ({ ...tr, ...(INCS.length && /incapacidad/i.test(tr.name) ? { color: incEstado.color, next: incEstado.titulo + ' · ' + incEstado.sub } : {}), open: openTram(i) })), mariaSecs, progAmbulancia,
       hasFotoVer: !!s.fotoVer, fotoVer: s.fotoVer || '', cerrarFoto: () => set({ fotoVer: null }),
+      showEg: s.sheet === 'elegir' && !!eg, egLista, hasEg: egLista.length > 0, noEg: egLista.length === 0, egFiltros, egTitulo, egVolver,
       showDj: s.sheet === 'dijeron' && !!djSol, dj, djOps, djSet, guardarDj, djTitulo: djSol ? djSol.title : '', djConFecha: dj.op === '1' || dj.op === '2', djFechaLbl: dj.op === '1' ? '¿Qué día vuelves?' : '¿Y qué día vuelves? (si te dijeron)', djConDoc: dj.op === '2', djConNota: dj.op !== '',
       djTip: dj.op === '0' ? (djPide === 'Incapacidad' ? 'La solicitud queda resuelta y te abro el registro de la incapacidad.' : 'Te abro la ' + djPide.toLowerCase() + ' para que pongas la fecha y la hora. La solicitud queda resuelta y lo que esperaba por ella, ahora espera a esto.') : dj.op === '1' ? 'La misma solicitud se mueve a ese día.' : dj.op === '2' ? 'El documento se agrega a los papeles que llevas.' : dj.op === '3' ? 'La solicitud se cierra y queda la nota.' : '', djHayTip: dj.op !== '',
       cadena, hasCadena: cadena.length > 0, citasResumen, incModos, incEsPedir: inc.modo === 'pedir', incEsTengo: inc.modo !== 'pedir', incPedir,
