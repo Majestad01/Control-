@@ -345,7 +345,7 @@
 <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px"><button onClick="{{openGasto}}" class="btn sm" style="padding:0 6px">− Gasto</button><button onClick="{{openIngreso}}" class="btn sm" style="background:var(--ok);padding:0 6px">+ Ingreso</button><button onClick="{{openMover}}" class="btn2 sm" style="padding:0 6px">⇄ Mover</button></div>
 <div class="seg"><sc-for list="{{movFiltros}}" as="f" hint-placeholder-count="4"><button onClick="{{f.pick}}" class="{{f.on}}">{{f.name}}</button></sc-for></div>
 <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div class="stat"><p class="hint">Entró</p><div style="font-size:18px;font-weight:700;color:var(--ok)">{{movEntro}}</div></div><div class="stat"><p class="hint">Salió</p><div style="font-size:18px;font-weight:700;color:var(--red)">{{movSalio}}</div></div></div>
-<p class="tip">+ verde: entra dinero. − rojo: sale. ⇄ gris: lo moviste entre tus cuentas. Toca uno para ver su reporte completo.</p>
+<p class="tip">+ verde: entra dinero. − rojo: sale. ⇄ gris: lo moviste entre tus cuentas. = ajuste con el banco (verde a favor, rojo en contra). Toca uno para ver su reporte completo.</p>
 <sc-if value="{{movNone}}" hint-placeholder-val="{{ false }}"><div class="tip" style="font-size:14px">Nada por aquí todavía.</div></sc-if>
 <sc-if value="{{movHas}}" hint-placeholder-val="{{ true }}"><div class="list"><sc-for list="{{movList}}" as="g" hint-placeholder-count="4"><button onClick="{{g.open}}" class="li {{g.gl}}"><span style="width:30px;height:30px;border-radius:15px;background:{{g.bg}};color:{{g.fg}};display:flex;align-items:center;justify-content:center;font-weight:700;flex:none">{{g.ico}}</span><span style="flex:1;font-size:15px">{{g.concepto}}<br><span class="hint">{{g.meta}}</span></span><span style="font-size:14px;font-weight:700;color:{{g.color}}">{{g.montoTxt}}</span></button></sc-for></div></sc-if>
 </div>
@@ -634,7 +634,14 @@
 </div>
 </sc-if>
 
-<sc-if value="{{mfEsAjuste}}" hint-placeholder-val="{{ false }}"><p style="margin:0;font-size:14px">Cuenta: <b>{{mf.de}}</b></p></sc-if>
+<sc-if value="{{mfEsAjuste}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:12px">
+<p style="margin:0;font-size:14px">Cuenta: <b>{{ajCta}}</b></p>
+<sc-if value="{{ajHasDif}}" hint-placeholder-val="{{ true }}"><div class="stat" style="padding:10px 12px;border-left:4px solid {{ajColor}}"><span class="hint" style="font-weight:600">Diferencia</span><p style="margin:2px 0 0;font-size:15px;font-weight:600;color:{{ajColor}}">{{ajTxt}}</p></div></sc-if>
+<div class="fld">Motivo (opcional)<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{ajMotivos}}" as="f" hint-placeholder-count="7"><button onClick="{{f.pick}}" class="chip {{f.on}}">{{f.name}}</button></sc-for></div></div>
+<label class="fld">Nota (opcional)<input class="inp" placeholder="Ej. comisión por anualidad" value="{{mf.concepto}}" onChange="{{mfSet.concepto}}"></label>
+</div>
+</sc-if>
 
 <sc-if value="{{mfHasErr}}" hint-placeholder-val="{{ false }}"><p style="margin:0;font-size:14px;color:var(--red);font-weight:600">✕ {{mfErr}}</p></sc-if>
 <sc-if value="{{mfHasEf}}" hint-placeholder-val="{{ false }}"><div class="stat" style="display:flex;flex-direction:column;gap:3px;padding:10px 12px"><span class="hint" style="font-weight:600">Así queda</span><sc-for list="{{mfEf}}" as="x" hint-placeholder-count="2"><span style="font-size:14px">{{x.k}}: {{x.a}} → <b style="color:{{x.c}}">{{x.b}}</b></span></sc-for><sc-if value="{{mfHasNota}}" hint-placeholder-val="{{ false }}"><span style="font-size:13px;font-weight:600">{{mfNota}}</span></sc-if></div></sc-if>
