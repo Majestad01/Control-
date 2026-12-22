@@ -1153,8 +1153,9 @@ export class Component extends DCLogic {
     const pasaFiltro = (it) => (cTipoSel === 'Todo' || it.cita.tipo === cTipoSel) && (!cLugarSel || it.cita.unidad === cLugarSel || it.cita.depto === cLugarSel);
     const citaRow = (it) => {
       const d = P0(it.start), r = rowOf(it, d), et = etapaDe(it), antes = (it.cita.antes || []), faltan = antes.filter((p) => !pasoListo(p)).length;
-      return { ...r, open: openDet(it, d), color: CTIPOS[it.cita.tipo] || r.color, sub: (it.sinFecha ? '' : (it.hora ? it.hora + ' · ' : '')) + (citaLugar(it.cita) || 'sin lugar anotado') + (faltan ? ' · faltan ' + faltan + (faltan === 1 ? ' paso antes' : ' pasos antes') : ''), right: it.sinFecha ? 'sin fecha' : whenTxt(d), tag: et.t === 'con fecha' ? (dd(TODAY, d) === 0 ? 'es hoy' : dd(TODAY, d) > 0 ? 'faltan ' + dd(TODAY, d) + ' días' : 'ya pasó') : et.t, tagColor: et.c };
+      return { ...r, open: openDet(it, d), color: CTIPOS[it.cita.tipo] || r.color, sub: (it.sinFecha ? '' : (it.hora ? it.hora + ' · ' : '')) + (citaLugar(it.cita) || 'sin lugar anotado') + (faltan ? ' · faltan ' + faltan + (faltan === 1 ? ' paso antes' : ' pasos antes') : '') + ((pp) => pp.length ? ' · para: ' + pp[0].title + (pp.length > 1 ? ' y ' + (pp.length - 1) + ' más' : '') : '')(paraDe(it.id)), right: it.sinFecha ? 'sin fecha' : whenTxt(d), tag: et.t === 'con fecha' ? (dd(TODAY, d) === 0 ? 'es hoy' : dd(TODAY, d) > 0 ? 'faltan ' + dd(TODAY, d) + ' días' : 'ya pasó') : et.t, tagColor: et.c };
     };
+    const paraDe = (id) => CITAS.filter((x) => x.activo !== false && x.id !== id && (x.cita.antes || []).some((q) => q.link === id));
     const pasoListo = (p) => { if (p.link != null) { const l = itemDe(p.link); return !!l && etapaDe(l).listo; } return !!p.ok; };
     const CACT = CITAS.filter((it) => it.activo !== false && !it.ambDe && pasaFiltro(it));
     const citasSin = CACT.filter((it) => it.sinFecha).map(citaRow);
@@ -1165,6 +1166,7 @@ export class Component extends DCLogic {
     const citaLugares = uniq(CITAS.map((it) => it.cita.unidad).concat(CITAS.map((it) => it.cita.depto))).map((name) => ({ name, on: cLugarSel === name ? 'on' : '', pick: () => set({ citaLugar: cLugarSel === name ? null : name }) }));
     // ---- ficha de una cita: referencia, pasos antes, resultado, qué sigue y ambulancia ----
     const updCita = (items, id, f) => items.map((x) => (x.id === id && x.cita ? { ...x, cita: f(x.cita) } : x));
+    det.para = []; det.hasPara = false; det.paraLbl = ''; det.ligarPara = () => {};
     det.antes = []; det.hasAntes = false; det.hasAmb = false; det.ambTxt = ''; det.ambActs = []; det.sigue = []; det.hasSigue = false; det.sigueTxt = ''; det.hasSigueTxt = false; det.verSigue = null;
     det.resLbl = ''; det.resVal = ''; det.esAmb = false; det.hasPrim = false; det.prim = { name: '', go: () => {} }; det.esSol = false; det.noSol = true; det.hideRes = !!(detIt && detIt.cita && detIt.cita.tipo === 'Solicitud'); det.dijeron = []; det.hasDijeron = false; det.abre = {}; det.tog = {}; det.secTit = {}; det.flecha = {};
     const esSolX = (c) => c.tipo === 'Solicitud';
@@ -1180,13 +1182,21 @@ export class Component extends DCLogic {
       let pend = null;
       det.antes = (dc.antes || []).map((p, i) => {
         const l = p.link != null ? itemDe(p.link) : null, listo = pasoListo(p), espera = !listo && pend;
-        const r = { n: listo ? '✓' : String(i + 1), t: l ? l.title : p.t, estado: listo ? 'listo' : espera ? 'en espera de: ' + pend : l ? 'sigue · ' + etapaDe(l).t : 'sigue', color: listo ? OK : espera ? 'var(--mut)' : RED, aria: (l ? 'Abrir: ' : listo ? 'Quitar la palomita: ' : 'Marcar como listo: ') + (l ? l.title : p.t),
+        const lTarde = l && !listo && !l.sinFecha && !detIt.sinFecha && P0(l.start) > P0(detIt.start), lF = l ? (l.sinFecha ? ' · sin fecha' : ' · ' + whenTxt(P0(l.start))) : '';
+        const r = { n: listo ? '✓' : String(i + 1), t: l ? l.title : p.t, estado: (listo ? 'listo' : espera ? 'en espera de: ' + pend : l ? 'sigue · ' + etapaDe(l).t : 'sigue') + lF + (lTarde ? ' · ⚠ es después de esta cita' : ''), color: listo ? OK : espera ? 'var(--mut)' : RED, aria: (l ? 'Abrir: ' : listo ? 'Quitar la palomita: ' : 'Marcar como listo: ') + (l ? l.title : p.t),
           tap: l ? openDet(l, P0(l.start)) : () => act({ items: updCita(s.items, id, (c) => ({ ...c, antes: c.antes.map((q) => (q.id === p.id ? { ...q, ok: !q.ok } : q)) })) }, (p.ok ? 'Pendiente otra vez: ' : 'Listo: ') + p.t, null, id),
           quitar: () => act({ items: updCita(s.items, id, (c) => ({ ...c, antes: c.antes.filter((q) => q.id !== p.id) })) }, 'Paso quitado: ' + r.t + '. Puedes deshacerlo.', null, id) };
         if (!listo && !pend) pend = r.t;
         return r;
       });
       det.hasAntes = det.antes.length > 0;
+      // para qué cita es esto (al revés de "Antes de esta cita")
+      det.para = paraDe(id).map((c) => { const tarde = !detIt.sinFecha && !c.sinFecha && P0(detIt.start) > P0(c.start) && !et.listo;
+        return { t: c.title, sub: c.cita.tipo + ' · ' + (c.sinFecha ? 'sin fecha' : whenTxt(P0(c.start))) + (tarde ? ' · ⚠ esto queda después de esa cita' : ''), c: tarde ? RED : 'var(--mut)', abrir: openDet(c, P0(c.start)),
+          quitar: () => act({ items: updCita(s.items, c.id, (cc) => ({ ...cc, antes: (cc.antes || []).filter((q) => q.link !== id) })) }, 'Ya no está ligado a: ' + c.title + '. Puedes deshacerlo.', null, id) }; });
+      det.hasPara = det.para.length > 0;
+      det.paraLbl = det.hasPara ? 'Se necesita para' : 'Se necesita para (ninguna cita todavía)';
+      det.ligarPara = () => set({ sheet: 'elegir', eg: { modo: 'para', para: id, filt: 'Cita' } });
       det.antesTxt = det.antes.filter((x) => x.n === '✓').length + ' de ' + det.antes.length + ' listos';
       det.pasoTxt = s.pasoTxt || '';
       det.setPaso = (e) => set({ pasoTxt: e.target.value });
@@ -1309,18 +1319,19 @@ export class Component extends DCLogic {
     det.verRes = !det.hideRes;
     // ---- elegir algo ya registrado para ligarlo (sin duplicarlo) ----
     const eg = s.eg || null, egPara = eg && eg.modo !== 'tram' ? itemDe(eg.para) : null;
-    const egYa = new Set(eg && eg.modo === 'antes' && egPara ? (egPara.cita.antes || []).map((q) => q.link).filter((x) => x != null) : []);
+    const egYa = new Set(eg && eg.modo === 'antes' && egPara ? (egPara.cita.antes || []).map((q) => q.link).filter((x) => x != null) : eg && eg.modo === 'para' && egPara ? paraDe(egPara.id).map((x) => x.id) : []);
     const egVolver = () => (eg && eg.modo === 'tram' ? set({ sheet: 'det', det: { tram: eg.para }, res: null, eg: null }) : egPara ? set({ sheet: 'det', det: { id: egPara.id, iso: egPara.start }, res: null, resTxt: null, eg: null }) : set({ sheet: null, eg: null }));
     const egFiltSel = (eg && eg.filt) || 'Todo';
     const egLista = !eg ? [] : CITAS.filter((it) => it.activo !== false && !it.ambDe && it.id !== (eg.modo === 'tram' ? null : eg.para) && !egYa.has(it.id) && (egFiltSel === 'Todo' || it.cita.tipo === egFiltSel))
       .sort((p, q) => (etapaDe(p).listo - etapaDe(q).listo) || (!!q.sinFecha - !!p.sinFecha) || (P0(q.start) - P0(p.start)))
       .map((it) => ({ name: it.title, sub: (it.sinFecha ? 'sin fecha' : whenTxt(P0(it.start))) + ' · ' + etapaDe(it).t, color: CTIPOS[it.cita.tipo] || 'var(--ac)', pick: () => {
         if (eg.modo === 'antes' && egPara) act({ items: updCita(s.items, egPara.id, (c) => ({ ...c, antes: [...(c.antes || []), { id: Date.now(), t: it.title, link: it.id, ok: false }] })), sheet: 'det', det: { id: egPara.id, iso: egPara.start }, eg: null, detTog: { ...(s.detTog || {}), antes: true } }, 'Ligado antes de la cita: ' + it.title + ' (con el avance que ya tiene).', null, egPara.id);
+        else if (eg.modo === 'para' && egPara) act({ items: updCita(s.items, it.id, (c) => ({ ...c, antes: [...(c.antes || []), { id: Date.now(), t: egPara.title, link: egPara.id, ok: false }] })), sheet: 'det', det: { id: egPara.id, iso: egPara.start }, eg: null }, 'Ligado: ' + egPara.title + ' se necesita para ' + it.title + '. Cada uno sigue con su propia fecha.', null, egPara.id);
         else if (eg.modo === 'sigue' && egPara) act({ items: updCita(updCita(s.items, egPara.id, (c) => ({ ...c, siguiente: it.id })), it.id, (c) => ({ ...c, vieneDe: c.vieneDe || egPara.id })), sheet: 'det', det: { id: egPara.id, iso: egPara.start }, eg: null }, 'Lo que sigue: ' + it.title, null, egPara.id);
         else if (eg.modo === 'tram') act({ tramEst: { ...(s.tramEst || {}), [eg.para]: { ...((s.tramEst || {})[eg.para] || {}), link: it.id } }, sheet: 'det', det: { tram: eg.para }, eg: null }, 'Ligado a ' + ((TRAM[eg.para] || {}).name || 'el camino') + ': ' + it.title);
       } }));
     const egFiltros = ['Todo', 'Solicitud', 'Cita', 'Estudio', 'Trámite'].map((name) => ({ name: name === 'Todo' ? 'Todo' : name === 'Solicitud' ? 'Solic.' : name + 's', on: egFiltSel === name ? 'on' : '', pick: () => set({ eg: { ...eg, filt: name } }) }));
-    const egTitulo = !eg ? '' : eg.modo === 'antes' ? 'Va antes de: ' + (egPara ? egPara.title : '') : eg.modo === 'sigue' ? 'Sigue después de: ' + (egPara ? egPara.title : '') : 'Para: ' + ((TRAM[eg.para] || {}).name || '');
+    const egTitulo = !eg ? '' : eg.modo === 'antes' ? 'Va antes de: ' + (egPara ? egPara.title : '') : eg.modo === 'sigue' ? 'Sigue después de: ' + (egPara ? egPara.title : '') : eg.modo === 'para' ? '¿Para qué cita se necesita ' + (egPara ? egPara.title : '') + '?' : 'Para: ' + ((TRAM[eg.para] || {}).name || '');
     const NI0 = { id: null, name: '', tipo: 'Higiene', qty: '', uso: '', unidad: 'piezas', obs: '', cuenta: 'pz', envase: 'caja', paq: '', qtyP: '', gasto: 'uso', dosis: [], btnUso: false, btnTxt: '', porComprar: false, opc: ['1'], minH: '', max24: '', juntoId: '', juntoC: '', min: '', nivel: 'Lleno' };
     const niDe = (a) => { const pq = a.cuenta === 'paq' && num(a.paq) > 0 ? num(a.paq) : 0, est = Math.max(0, num(a.qty) - consumoDe(a)), full = pq ? Math.floor((est + 1e-9) / pq) : 0; return { ...NI0, id: a.id, name: a.name, tipo: a.tipo, qty: a.porComprar ? '' : String(Math.round((est - full * pq) * 100) / 100), qtyP: pq ? String(full) : '', uso: String(a.uso || ''), unidad: a.unidad || 'piezas', obs: a.obs || '', cuenta: a.cuenta || (a.porComprar ? 'solopaq' : 'pz'), envase: a.envase || 'caja', paq: a.paq ? String(a.paq) : '', gasto: a.gasto || 'uso', dosis: (a.dosis || []).map((x) => ({ h: x.h, c: String(x.c) })), btnUso: !!a.btnUso, btnTxt: a.btnTxt || '', porComprar: !!a.porComprar, opc: (a.opc && a.opc.length ? a.opc : [1]).map(String), minH: a.minH ? String(a.minH) : '', max24: a.max24 ? String(a.max24) : '', juntoId: a.junto && a.junto[0] ? String(a.junto[0].id) : '', juntoC: a.junto && a.junto[0] ? String(a.junto[0].c) : '', min: a.min ? String(a.min) : '', nivel: a.nivel || 'Lleno' }; };
     const ni = { ...NI0, ...s.ni }, nv = (k) => (e) => set({ ni: { ...ni, [k]: e.target.value } }), niUp = (o) => set({ ni: { ...ni, ...o } });
