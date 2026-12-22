@@ -418,7 +418,7 @@ export class Component extends DCLogic {
           if (amt > w.cu[k] + 0.005) return 'No tienes suficiente en ' + k + ': tienes ' + fmt(w.cu[k]) + '.';
           w.cu[k] -= amt; return '';
         };
-        if (op.tipo === 'ajuste') { if (m < 0) err = 'El saldo no puede ser negativo.'; else w.cu[op.de] = m; }
+        if (op.tipo === 'ajuste') { if (op.de === 'Tarjeta') w.tdc = m; else if (m < 0) err = 'El saldo no puede ser negativo.'; else w.cu[op.de] = m; }
         else if (op.tipo === 'compra') {
           const PF = PF_OF(op);
           if (PF <= 0) err = 'Escribe el precio.';
@@ -463,12 +463,13 @@ export class Component extends DCLogic {
     const openRep = (kind, id) => () => set({ sheet: 'rep', rep: { kind, id: id ?? null } });
     const conMedio = (k) => k === 'Débito' || k === 'Tarjeta';
     const TIPON = { gasto: 'Gasto', ingreso: 'Ingreso', pago: 'Pago a deuda', mover: 'Entre cuentas', ajuste: 'Ajuste de saldo' };
+    const ajFavor = (g) => g.efecto ? g.efecto === 'favor' : (g.de === 'Tarjeta' ? g.monto < 0 : g.monto >= 0);
     const movView = (g, i) => {
       const lado = (k, m) => ctaName(k) + (m ? ' ' + m.toLowerCase() : '');
       let ico = '−', color = RED, bg = 'rgba(217,45,32,.12)', fg = RED, meta = '', sign = '-';
       if (g.tipo === 'ingreso') { ico = '+'; color = OK; bg = 'rgba(6,118,71,.12)'; fg = OK; sign = '+'; meta = (g.origen || 'Ingreso') + ' → ' + lado(g.a); }
       else if (g.tipo === 'mover') { ico = '⇄'; color = g.de === 'Tarjeta' ? WARN : 'var(--mut)'; bg = 'var(--sf2)'; fg = 'var(--mut)'; sign = ''; meta = lado(g.de) + ' → ' + lado(g.a) + (g.de === 'Tarjeta' ? ' (deuda nueva)' : ''); }
-      else if (g.tipo === 'ajuste') { ico = '='; color = 'var(--mut)'; bg = 'var(--sf2)'; fg = 'var(--mut)'; sign = g.monto >= 0 ? '+' : '-'; meta = 'Corregiste ' + g.de; }
+      else if (g.tipo === 'ajuste') { const fav = ajFavor(g); ico = '='; color = fav ? OK : RED; bg = 'var(--sf2)'; fg = 'var(--mut)'; sign = fav ? '+' : '-'; meta = 'Ajuste ' + (fav ? 'a favor' : 'en contra') + ' · ' + ctaName(g.de) + (g.motivo ? ' · ' + g.motivo.toLowerCase() : ''); }
       else if (g.tipo === 'pago') { meta = lado(g.de) + ' → ' + (g.a === 'Moto' ? 'Moto' : 'Tarjeta de crédito') + ' (baja tu deuda)'; }
       else meta = lado(g.de, g.medio) + (g.frente ? ' · para ' + g.frente : '');
       return { concepto: g.concepto, meta: meta + ' · ' + whenOf(g), montoTxt: sign + fmt(Math.abs(g.monto)), ico, color, bg, fg, gl: i === 0 && gl.mov ? 'glow' : '', open: openRep('mov', g.id) };
@@ -533,7 +534,7 @@ export class Component extends DCLogic {
     const grSin = invC.filter((a) => a.gasto !== 'ojo' && a.d >= 999).map((a) => a.name).join(', ');
 
     // ---- hoja de movimientos (gasto, ingreso, mover, pago, ajuste) ----
-    const MF0 = { tipo: 'gasto', monto: '', fecha: TISO, concepto: '', de: 'Débito', medio: 'Digital', frente: 'María', a: 'Débito', origen: 'Clases', comision: '', tasa: '', deuda: 'Tarjeta', quinc: false };
+    const MF0 = { tipo: 'gasto', monto: '', fecha: TISO, concepto: '', de: 'Débito', medio: 'Digital', frente: 'María', a: 'Débito', origen: 'Clases', comision: '', tasa: '', deuda: 'Tarjeta', quinc: false, motivo: '' };
     const openMf = (tipo, extra) => () => set({ sheet: 'mf', files: [], mf: { ...MF0, tipo, ...(tipo === 'mover' || tipo === 'pago' ? { de: 'Dinero reunido' } : {}), ...(tipo === 'pago' && extra && extra.deuda === 'Moto' ? { monto: String(s.reciboMonto) } : {}), ...(extra || {}) } });
     const mf = { ...MF0, ...(s.mf || {}) };
     const mfUp = (o) => set({ mf: { ...mf, ...o } });
@@ -542,11 +543,19 @@ export class Component extends DCLogic {
     const mfOp = mf.tipo === 'pago' ? { tipo: 'pago', monto: mf.monto, de: mf.de, a: mf.deuda } : mf.tipo === 'gasto' ? { tipo: 'gasto', monto: mf.monto, de: mf.de } : mf.tipo === 'ingreso' ? { tipo: 'ingreso', monto: mf.monto, a: mf.a } : mf.tipo === 'mover' ? { tipo: 'mover', monto: mf.monto, de: mf.de, a: mf.a, comision: mf.comision, tasa: mf.tasa } : { tipo: 'ajuste', monto: mf.monto, de: mf.de };
     const mfRun = runOps([mfOp], BASE), mfR = mfRun.res[0];
     const mfVacio = mf.tipo === 'ajuste' ? String(mf.monto).trim() === '' : num(mf.monto) <= 0;
+    // ajuste: diferencia contra lo anotado y si es a favor o en contra
+    const ajCr = mf.de === 'Tarjeta', ajAntes = ajCr ? (s.tdc || 0) : (s.cuentas[mf.de] || 0);
+    const ajDif = mfVacio ? 0 : Math.round((num(mf.monto) - ajAntes) * 100) / 100, ajCero = Math.abs(ajDif) < 0.005;
+    const ajFav = ajCr ? ajDif < 0 : ajDif > 0;
+    const ajTxt = ajCero ? 'Coincide con lo anotado: no hay diferencia.'
+      : (ajFav ? 'A favor: ' : 'En contra: ') + (ajCr ? (ajDif > 0 ? 'debes ' + fmt(ajDif) + ' más' : 'debes ' + fmt(-ajDif) + ' menos') : (ajDif > 0 ? 'tienes ' + fmt(ajDif) + ' más' : 'tienes ' + fmt(-ajDif) + ' menos')) + ' de lo que tenías anotado (' + fmt(ajAntes) + ').';
+    const AJ_MOTIVOS = ajCr ? ['Gasto no anotado', 'Comisión', 'Interés', 'Impuesto', 'Pago no anotado', 'Centavos', 'Otro'] : ['Gasto no anotado', 'Comisión', 'Interés', 'Impuesto', 'Ingreso no anotado', 'Centavos', 'Otro'];
+    const ajMotivos = AJ_MOTIVOS.map((name) => ({ name, on: mf.motivo === name ? 'on' : '', pick: () => mfUp({ motivo: mf.motivo === name ? '' : name }) }));
     const MFT = { gasto: '− Gasto', ingreso: '+ Ingreso', mover: '⇄ Mover', pago: 'Pagar deuda' };
     const mfTipos = Object.keys(MFT).map((k) => ({ name: MFT[k], on: mf.tipo === k ? 'on' : '', pick: () => set({ mf: { ...mf, tipo: k, de: k === 'gasto' ? 'Débito' : (k === 'mover' || k === 'pago' ? 'Dinero reunido' : mf.de), monto: k === 'pago' && mf.deuda === 'Moto' ? String(s.reciboMonto) : mf.monto } }) }));
-    const mfTitle = { gasto: 'Registrar gasto', ingreso: 'Registrar ingreso', mover: mfPedir ? 'Pedir a la tarjeta' : 'Mover dinero', pago: 'Pagar una deuda', ajuste: 'Ajustar saldo' }[mf.tipo];
-    const mfHint = { gasto: 'Un gasto que ya salió. Se descuenta de donde lo pagaste; si fue con la de crédito, sube lo que debes.', ingreso: 'Dinero que ya te llegó: de dónde vino y a dónde llegó.', mover: 'Pasar dinero entre tus cuentas: no ganas ni pierdes, solo cambia de lugar. Si sale de la tarjeta de crédito, es pedirle prestado.', pago: 'Abonar a la tarjeta o a la moto. Solo con dinero que sí tienes, y no más de lo que debes.', ajuste: 'Escribe cuánto tienes de verdad. La app corrige la cifra y lo deja anotado.' }[mf.tipo];
-    const mfMontoLbl = { gasto: 'Cuánto', ingreso: 'Cuánto entró', mover: mfPedir ? 'Cuánto pides' : 'Cuánto mueves', pago: 'Cuánto pagas', ajuste: 'Cuánto tienes ahora' }[mf.tipo];
+    const mfTitle = { gasto: 'Registrar gasto', ingreso: 'Registrar ingreso', mover: mfPedir ? 'Pedir a la tarjeta' : 'Mover dinero', pago: 'Pagar una deuda', ajuste: ajCr ? 'Ajustar tarjeta de crédito' : 'Ajustar ' + ctaName(mf.de) }[mf.tipo];
+    const mfHint = { gasto: 'Un gasto que ya salió. Se descuenta de donde lo pagaste; si fue con la de crédito, sube lo que debes.', ingreso: 'Dinero que ya te llegó: de dónde vino y a dónde llegó.', mover: 'Pasar dinero entre tus cuentas: no ganas ni pierdes, solo cambia de lugar. Si sale de la tarjeta de crédito, es pedirle prestado.', pago: 'Abonar a la tarjeta o a la moto. Solo con dinero que sí tienes, y no más de lo que debes.', ajuste: mf.de === 'Tarjeta' ? 'Escribe lo que debes según el banco, con centavos. La app te dice la diferencia y la guarda como ajuste, aparte de tus gastos.' : 'Escribe lo que tienes según el banco, con centavos. La app te dice la diferencia y la guarda como ajuste, aparte de tus gastos e ingresos.' }[mf.tipo];
+    const mfMontoLbl = { gasto: 'Cuánto', ingreso: 'Cuánto entró', mover: mfPedir ? 'Cuánto pides' : 'Cuánto mueves', pago: 'Cuánto pagas', ajuste: ajCr ? 'Cuánto debes según el banco' : 'Cuánto tienes según el banco' }[mf.tipo];
     const mfBtn = { gasto: 'Guardar gasto', ingreso: 'Guardar ingreso', mover: mfPedir ? 'Registrar lo que pedí' : 'Mover', pago: mf.deuda === 'Moto' ? 'Pagar recibo ' + (s.recibo + 1) : 'Registrar pago', ajuste: 'Ajustar' }[mf.tipo];
     const mfDeudas = [['Tarjeta', 'Tarjeta de crédito'], ['Moto', 'Moto']].map(([k, name]) => ({ name, on: mf.deuda === k ? 'on' : '', pick: () => mfUp({ deuda: k, monto: k === 'Moto' ? String(s.reciboMonto) : '' }) }));
     const mfAtajos = mf.deuda === 'Moto' ? [{ name: 'Recibo ' + (s.recibo + 1) + ': ' + fmt(s.reciboMonto), pick: () => mfUp({ monto: String(s.reciboMonto) }) }]
@@ -558,6 +567,7 @@ export class Component extends DCLogic {
     const mfGuardar = () => {
       if (mfVacio) { toastErr('Escribe el monto.'); return; }
       if (!mfR.ok) { toastErr('No se puede: ' + mfR.err); return; }
+      if (mf.tipo === 'ajuste' && ajCero) { toastErr('No hay diferencia: lo anotado ya coincide con el banco.'); return; }
       const st = mfRun.st, m = num(mf.monto), fecha = mf.fecha || TISO;
       const patch = { sheet: null, files: [], cuentas: st.cuentas, tdc: st.tdc, moto: st.moto, tdcMsi: st.tdcMsi };
       const medio = mf.tipo === 'gasto' && conMedio(mf.de) ? mf.medio : '';
@@ -572,7 +582,7 @@ export class Component extends DCLogic {
         msg = 'Recibo ' + n + ' de la moto pagado'; cele = { title: '¡Recibo ' + n + ' pagado!', line: 'Te faltan ' + (C.motoTotal - n) + ' recibos para liquidar la moto', color: '#0E9384', hasBar: true, from: (s.recibo / (C.motoTotal || 1) * 100) + '%', to: (n / (C.motoTotal || 1) * 100) + '%', barLbl: 'Llevas ' + n + ' de ' + C.motoTotal };
       }
       else if (mf.tipo === 'pago') { mov = mkMov({ tipo: 'pago', monto: -m, concepto: 'Pago a la tarjeta', de: mf.de, a: 'Tarjeta', fecha }, mfR); msg = 'Pago de ' + fmt0(m) + ' a la tarjeta'; const pa = Math.round(100 - s.tdc / LIMITE * 100), pb = Math.round(100 - st.tdc / LIMITE * 100); cele = { title: '¡Pago hecho!', line: 'Antes: ' + debeTxt(s.tdc) + '. Ahora: ' + debeTxt(st.tdc) + '.', color: '#079455', hasBar: true, from: pa + '%', to: pb + '%', barLbl: 'Crédito libre: ' + pb + '% de tu tarjeta' }; }
-      else { mov = mkMov({ tipo: 'ajuste', monto: m - (s.cuentas[mf.de] || 0), concepto: 'Ajuste de saldo', de: mf.de, a: mf.de, fecha }, mfR); msg = mf.de + ' ajustado a ' + fmt0(m); }
+      else { const efecto = ajFav ? 'favor' : 'contra'; mov = mkMov({ tipo: 'ajuste', monto: ajDif, concepto: 'Ajuste' + (mf.motivo ? ': ' + mf.motivo : '') + (mf.concepto ? ' · ' + mf.concepto : ''), motivo: mf.motivo, nota: mf.concepto, efecto, antes: ajAntes, despues: m, de: mf.de, a: mf.de, fecha }, mfR); msg = 'Ajuste ' + (ajFav ? 'a favor' : 'en contra') + ' de ' + fmt(Math.abs(ajDif)) + ' en ' + (ajCr ? 'la tarjeta de crédito' : ctaName(mf.de)); }
       patch.gastos = [mov, ...s.gastos];
       act(patch, msg, cele);
     };
@@ -615,7 +625,7 @@ export class Component extends DCLogic {
         hasAlert: falta > 0, alert: 'En los próximos 30 días se cobran ' + fmt0(cargo30) + ' a esta tarjeta y tienes ' + fmt0(saldo) + '. Te faltan ' + fmt0(falta) + '.', meter: openMf('mover', { a: k, monto: String(Math.ceil(falta)) }),
         isGuardado: isG, donde: gd.donde, origen: gd.origen, setDonde: (e) => act({ guardado: { ...gd, donde: e.target.value } }, 'Anotado dónde está el dinero guardado'), setOrigen: (e) => act({ guardado: { ...gd, origen: e.target.value } }, 'Anotado de dónde salió el dinero guardado'),
         hasMedios: conMedio(k), medios,
-        actions: isCr ? [{ name: 'Pagar la tarjeta', cls: 'btn', go: openMf('pago', { deuda: 'Tarjeta', monto: String(Math.round(s.tdc * 100) / 100) }) }, { name: 'Pedir a la tarjeta', cls: 'btn2', go: openMf('mover', { de: 'Tarjeta', a: 'Débito' }) }, { name: '− Gasto con esta tarjeta', cls: 'btn2', go: openMf('gasto', { de: 'Tarjeta' }) }]
+        actions: isCr ? [{ name: 'Pagar la tarjeta', cls: 'btn', go: openMf('pago', { deuda: 'Tarjeta', monto: String(Math.round(s.tdc * 100) / 100) }) }, { name: 'Pedir a la tarjeta', cls: 'btn2', go: openMf('mover', { de: 'Tarjeta', a: 'Débito' }) }, { name: '− Gasto con esta tarjeta', cls: 'btn2', go: openMf('gasto', { de: 'Tarjeta' }) }, { name: 'Ajustar (según el banco)', cls: 'btn2', go: openMf('ajuste', { de: 'Tarjeta', monto: String(Math.round(s.tdc * 100) / 100) }) }]
           : isG ? [{ name: '⇄ Guardar más aquí', cls: 'btn2', go: openMf('mover', { de: 'Dinero reunido', a: k }) }, { name: '⇄ Sacar de aquí', cls: 'btn2', go: openMf('mover', { de: k, a: 'Débito' }) }, { name: 'Ajustar saldo', cls: 'btn2', go: openMf('ajuste', { de: k, monto: String(saldo) }) }]
           : [{ name: '− Gasto', cls: 'btn2', go: openMf('gasto', { de: k }) }, { name: '⇄ Meterle dinero', cls: 'btn2', go: openMf('mover', { a: k, de: k === 'Dinero reunido' ? 'Débito' : 'Dinero reunido' }) }, { name: '+ Ingreso', cls: 'btn2', go: openMf('ingreso', { a: k }) }, { name: 'Ajustar saldo', cls: 'btn2', go: openMf('ajuste', { de: k, monto: String(saldo) }) }],
         cargosLbl: isCr ? 'Suscripciones, cargos fijos y compras a meses' : 'Cargos fijos y lo que llega aquí', cargosVacio: isG ? 'El dinero guardado no tiene cargos.' : 'Ninguno asignado. En la ficha de un pago, Editar › "Con qué se paga".',
@@ -624,8 +634,8 @@ export class Component extends DCLogic {
         hasDetalle: isCr, detalle: openRep('tdc') };
     })();
     const movF = s.movFilt || 'Todo';
-    const movSel = s.gastos.filter((g) => movF === 'Todo' || (movF === 'Entradas' && g.tipo === 'ingreso') || (movF === 'Salidas' && (g.tipo === 'gasto' || g.tipo === 'pago')) || (movF === 'Entre cuentas' && (g.tipo === 'mover' || g.tipo === 'ajuste')));
-    const movFiltros = ['Todo', 'Entradas', 'Salidas', 'Entre cuentas'].map((name) => ({ name, on: movF === name ? 'on' : '', pick: () => set({ movFilt: name }) }));
+    const movSel = s.gastos.filter((g) => movF === 'Todo' || (movF === 'Entradas' && g.tipo === 'ingreso') || (movF === 'Salidas' && (g.tipo === 'gasto' || g.tipo === 'pago')) || (movF === 'Entre cuentas' && g.tipo === 'mover') || (movF === 'Ajustes' && g.tipo === 'ajuste'));
+    const movFiltros = ['Todo', 'Entradas', 'Salidas', 'Entre cuentas', 'Ajustes'].map((name) => ({ name, on: movF === name ? 'on' : '', pick: () => set({ movFilt: name }) }));
 
     // ---- calendario: vista de dinero ----
     const CDT = ['Ya pasó', 'Esta semana', 'Lo que viene'], cdTab = CDT.includes(s.cdTab) ? s.cdTab : 'Esta semana';
@@ -641,7 +651,8 @@ export class Component extends DCLogic {
         cdGroup('−', 'Gastos registrados', RED, reg.filter((g) => g.tipo === 'gasto').map(gRow), '−'),
         cdGroup('+', 'Ingresos registrados', OK, reg.filter((g) => g.tipo === 'ingreso').map(gRow), '+'),
         cdGroup('↓', 'Pagos a deudas', 'var(--ac)', reg.filter((g) => g.tipo === 'pago').map(gRow), '−'),
-        cdGroup('⇄', 'Entre cuentas', 'var(--mut)', reg.filter((g) => g.tipo === 'mover' || g.tipo === 'ajuste').map(gRow), ''),
+        cdGroup('⇄', 'Entre cuentas', 'var(--mut)', reg.filter((g) => g.tipo === 'mover').map(gRow), ''),
+        { ...cdGroup('=', 'Ajustes (aparte de gastos e ingresos)', 'var(--mut)', reg.filter((g) => g.tipo === 'ajuste').map(gRow), ''), total: '' },
         cdGroup('◷', 'Programado que ya pasó (30 días)', 'var(--mut)', occList(addD(TODAY, -30), addD(TODAY, -1), () => true).reverse().map((o) => cdRow(o.it, o.d)), '')
       ].filter((g) => g.rows.length);
     } else {
@@ -1392,6 +1403,7 @@ export class Component extends DCLogic {
         const det = [R('Tipo', pedir ? 'Pedir a la tarjeta' : TIPON[g.tipo]), R('Fecha', DN[d.getDay()] + ' ' + fD(d) + (g.hora ? ' · ' + g.hora : ''))];
         if (g.de && g.tipo !== 'ajuste') det.push(R('Sale de', ctaName(g.de) + (g.medio ? ' (' + g.medio.toLowerCase() + ')' : ''), { go: goCuenta(g.de), chev: '›' }));
         if (g.a) det.push(R(g.tipo === 'pago' ? 'Abona a' : g.tipo === 'ajuste' ? 'Cuenta' : 'Llega a', g.a === 'Moto' ? 'Moto' : ctaName(g.a), { go: g.a === 'Moto' ? () => goSub('ap', 'Moto')() : goCuenta(g.a), chev: '›' }));
+        if (g.tipo === 'ajuste') { const fav = ajFavor(g), cr = g.de === 'Tarjeta'; det.push(R('Resultado', fav ? 'A favor' : 'En contra', { c: fav ? OK : RED })); if (g.antes !== undefined) { det.push(R(cr ? 'Debías según la app' : 'Tenías según la app', fmt(g.antes))); det.push(R(cr ? 'Debes según el banco' : 'Tienes según el banco', fmt(g.despues))); } det.push(R('Motivo', g.motivo || 'sin anotar')); }
         if (g.origen) det.push(R('De dónde vino', g.origen));
         if (g.frente) det.push(R('Para', g.frente));
         if (pedir) { det.push(R('Comisión', g.comision ? fmt(g.comision) : 'sin anotar', { c: WARN })); det.push(R('Interés anual', g.tasa ? g.tasa + '%' : 'sin anotar', { sub: g.tasa ? 'aprox. ' + fmt(g.monto * g.tasa / 100 / 12) + ' al mes mientras no lo pagues' : 'anótalo para saber cuánto te cuesta' })); }
@@ -1481,11 +1493,11 @@ export class Component extends DCLogic {
       movFiltros, movList: movSel.map(movView), movNone: movSel.length === 0, movHas: movSel.length > 0,
       movEntro: fmt0(s.gastos.filter((g) => g.tipo === 'ingreso').reduce((a, g) => a + g.monto, 0)), movSalio: fmt0(s.gastos.filter((g) => g.tipo === 'gasto' || g.tipo === 'pago').reduce((a, g) => a - g.monto, 0)),
       openGasto: openMf('gasto'), openIngreso: openMf('ingreso'), openMover: openMf('mover'),
-      showMf: s.sheet === 'mf', mf, mfSet, mfTipos, mfTitle, mfHint, mfMontoLbl, mfBtn, mfNoAjuste: mf.tipo !== 'ajuste', mfEsAjuste: mf.tipo === 'ajuste',
+      showMf: s.sheet === 'mf', mf, mfSet, mfTipos, mfTitle, mfHint, mfMontoLbl, mfBtn, mfNoAjuste: mf.tipo !== 'ajuste', mfEsAjuste: mf.tipo === 'ajuste', ajCta: ajCr ? 'Tarjeta de crédito' : ctaName(mf.de), ajHasDif: mf.tipo === 'ajuste' && !mfVacio && mfR.ok, ajTxt, ajColor: ajCero ? 'var(--mut)' : (ajFav ? OK : RED), ajMotivos,
       mfEsGasto: mf.tipo === 'gasto', mfEsIngreso: mf.tipo === 'ingreso', mfEsMover: mf.tipo === 'mover', mfEsPedir: mfPedir, mfEsPago: mf.tipo === 'pago', mfEsMoto: mf.tipo === 'pago' && mf.deuda === 'Moto',
       mfMedioShow: mf.tipo === 'gasto' && conMedio(mf.de), mfMedios, mfFrentes, mfOrigenes, mfDeudas, mfAtajos,
       mfToggleQuinc: () => mfUp({ quinc: !mf.quinc }), mfQuincTxt: mf.quinc ? 'Sí' : 'No', mfQuincAria: mf.quinc ? 'true' : 'false', mfQuincActual: fmt(s.reciboMonto),
-      mfHasErr: !mfVacio && !mfR.ok, mfErr: mfR.err, mfHasEf: !mfVacio && mfR.ok && mfR.ef.length > 0, mfEf: mfR.ef.map(efRow), mfHasNota: !!mfR.nota, mfNota: mfR.nota, mfBtnOp: !mfVacio && mfR.ok ? 1 : 0.55, mfGuardar,
+      mfHasErr: !mfVacio && !mfR.ok, mfErr: mfR.err, mfHasEf: !mfVacio && mfR.ok && mfR.ef.length > 0, mfEf: mfR.ef.map((e) => mf.tipo === 'ajuste' ? { ...efRow(e), a: fmt(e.a), b: fmt(e.b), c: ajCero ? 'var(--mut)' : (ajFav ? OK : RED) } : efRow(e)), mfHasNota: !!mfR.nota, mfNota: mfR.nota, mfBtnOp: !mfVacio && mfR.ok ? 1 : 0.55, mfGuardar,
       showRep: s.sheet === 'rep', rep,
 
       hasActiva: !!activaE, noActiva: !activaE, activa, nuevaEstr, guardadas, hasGuardadas: guardadas.length > 0, histEstr, hasHistEstr: histEstr.length > 0,
