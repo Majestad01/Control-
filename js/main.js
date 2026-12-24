@@ -3,7 +3,7 @@ import { crearPlantilla } from './plantilla.js';
 import { Component, GUARDAR, ESTADO_VACIO, CFG0, migrar, aplicarPaquete } from './logica.js';
 import { cargarEstado, guardarEstado, agregarRespaldo, listarRespaldos, leerRespaldo, pedirQueNoSeBorre } from './almacen.js';
 
-export const VERSION = '1.11.0 · incapacidad en una tarjeta y pendientes por frente';
+export const VERSION = '1.11.1 · instrucciones de la ambulancia';
 const raiz = document.getElementById('app');
 const pintarPlantilla = crearPlantilla(document.getElementById('tpl'));
 
