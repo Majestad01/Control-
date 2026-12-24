@@ -11,7 +11,7 @@ const PF0 = () => ({ id: null, title: '', frente: 'María', kind: 'uno', startMo
 
 
 // Lo que la app guarda en el teléfono (lo demás es de la pantalla y no se guarda).
-export const GUARDAR = ['incap', 'items', 'nextEv', 'cuentas', 'tdc', 'tdcMsi', 'moto', 'recibo', 'recibos', 'reciboMonto', 'inicial', 'guardado', 'gastos', 'inv', 'nextId', 'estrategias', 'estrActiva', 'bandeja', 'done', 'filt', 'cards', 'temaLocal', 'acentoLocal', 'grande', 'log', 'cfg', 'tramEst', 'migr', 'tdcFechas', 'edoCta'];
+export const GUARDAR = ['incap', 'items', 'nextEv', 'cuentas', 'tdc', 'tdcMsi', 'moto', 'recibo', 'recibos', 'reciboMonto', 'inicial', 'guardado', 'gastos', 'inv', 'nextId', 'estrategias', 'estrActiva', 'bandeja', 'done', 'filt', 'cards', 'temaLocal', 'acentoLocal', 'grande', 'log', 'cfg', 'tramEst', 'migr', 'tdcFechas', 'edoCta', 'an', 'notaBorr'];
 // Configuración: textos y números de cada persona. Vienen en el archivo de datos, no en el código.
 export const CFG0 = () => ({
   limite: 0, corteTxt: 'por anotar', pagoTxt: 'por anotar', anualidad: 'por anotar', anualidadSub: '', tardio: 'por anotar', tardioSub: '',
@@ -24,13 +24,13 @@ export const CFG0 = () => ({
 export const ESTADO_VACIO = () => ({
   items: [], nextEv: 1, cuentas: { 'Débito': 0, 'Efectivo': 0, 'Dinero reunido': 0, 'Dinero de María': 0, 'Dinero guardado': 0 }, tdc: 0, tdcMsi: 0, moto: 0, recibo: 0, reciboMonto: 0, recibos: [],
   inicial: { fecha: TISO, cuentas: { 'Débito': 0, 'Efectivo': 0, 'Dinero reunido': 0, 'Dinero de María': 0, 'Dinero guardado': 0 } }, guardado: { donde: '', origen: '' },
-  incap: [], tramEst: {}, migr: 0, tdcFechas: null, gastos: [], inv: [], nextId: 1, estrategias: [], estrActiva: null, bandeja: [], done: {},
+  incap: [], tramEst: {}, migr: 0, tdcFechas: null, gastos: [], inv: [], nextId: 1, estrategias: [], estrActiva: null, bandeja: [], done: {}, notaBorr: {},
   filt: {}, cards: { urgente: true, semana: true, cuenta: true, maria: true, dinero: true }, temaLocal: null, acentoLocal: null, grande: false, log: []
 });
 const UI0 = () => ({
   tab: 'inicio', sheet: null, showLater: false, showExport: false, copied: false,
   view: 'Mes', calY: TODAY.getFullYear(), calM: TODAY.getMonth(), sel: TISO, wkSel: null, tlRange: '4 meses',
-  files: [], det: null, res: null, resDate: '', sub: null, info: null, q: '', toast: null,
+  files: [], det: null, res: null, resDate: '', noMot: '', sub: null, info: null, q: '', toast: null,
   pf: PF0(), mf: null, rep: null, borrador: null, cdTab: 'Esta semana', ex: { fecha: '', nota: '' },
   sm: { steps: [], nombre: '', editId: null }, movFilt: 'Todo', invTipo: 'Todos', invEst: null,
   an: { text: '', tipo: 'Salida o cita', frente: null, traslado: null },
@@ -146,8 +146,8 @@ export class Component extends DCLogic {
     const doneKey = (it, d) => it.id + '|' + ISO(d);
 
     // ---- abrir fichas ----
-    const openDet = (it, d) => () => set({ sheet: 'det', det: { id: it.id, iso: ISO(d || nextOcc(it) || P0(it.start)) }, res: null, resDate: '', files: [], resTxt: null, pasoTxt: '', detTog: {} });
-    const openTram = (i) => () => set({ sheet: 'det', det: { tram: i }, res: null, resDate: '', files: [] });
+    const openDet = (it, d) => () => set({ sheet: 'det', det: { id: it.id, iso: ISO(d || nextOcc(it) || P0(it.start)) }, res: null, resDate: '', noMot: '', files: [], resTxt: null, pasoTxt: '', detTog: {} });
+    const openTram = (i) => () => set({ sheet: 'det', det: { tram: i }, res: null, resDate: '', noMot: '', files: [] });
     const openProg = (preset) => set({ sheet: 'prog', pf: { ...PF0(), ...(preset || {}) } });
 
     const rowOf = (it, d, extra) => {
@@ -924,6 +924,15 @@ export class Component extends DCLogic {
     det.papeles = dc ? (dc.papeles || []).map((x, i) => ({ t: x.t, ok: !!x.ok, aria: 'Ya tengo: ' + x.t, toggle: () => set({ items: s.items.map((y) => y.id === detIt.id ? { ...y, cita: { ...y.cita, papeles: y.cita.papeles.map((z, j) => j === i ? { ...z, ok: !z.ok } : z) } } : y) }) })) : [];
     det.hasPapeles = det.papeles.length > 0; det.papelesTxt = det.papeles.filter((x) => x.ok).length + ' de ' + det.papeles.length + ' listos';
     det.fotos = detIt && detIt.fotos ? detIt.fotos.map((src) => ({ src, ver: () => set({ fotoVer: src }) })) : []; det.hasFotos = det.fotos.length > 0;
+    // Notas de la ficha: se guardan con fecha; lo escrito y no guardado queda como borrador (no se pierde al cerrar).
+    const dKey = s.det ? (s.det.tram != null ? 't' + s.det.tram : detIt ? 'i' + detIt.id : null) : null;
+    const notasDe = () => (s.det && s.det.tram != null ? ((s.tramEst || {})[s.det.tram] || {}).notas : detIt && detIt.notas) || [];
+    const borr = (dKey && (s.notaBorr || {})[dKey]) || '';
+    det.notaVal = borr; det.hasBorr = !!borr.trim();
+    det.setNota = (e) => { if (!dKey) return; const v = e.target.value, nb = { ...(s.notaBorr || {}) }; if (v) nb[dKey] = v; else delete nb[dKey]; set({ notaBorr: nb }); };
+    det.notas = notasDe().slice().reverse().map((n) => ({ f: fD(P0(n.f)), t: n.t, adj: n.adj && n.adj.length ? 'Adjunto: ' + n.adj.join(', ') : '', hasAdj: !!(n.adj && n.adj.length) }));
+    det.hasNotas = det.notas.length > 0; det.notasLbl = 'Notas guardadas · ' + det.notas.length;
+    det.noMot = s.noMot || ''; det.setNoMot = (e) => set({ noMot: e.target.value });
     const resOpts = ['Hecho', 'No se pudo', 'Regresar otro día'].map((name) => ({ name, on: s.res === name ? 'on' : '', pick: () => set({ res: name }) }));
     const guardarDet = () => {
       const patch = { sheet: null };
@@ -931,10 +940,18 @@ export class Component extends DCLogic {
       if (detIt && detIt.cita && s.resTxt != null && s.resTxt.trim() !== (detIt.cita.resultado || '')) { patch.items = s.items.map((x) => (x.id === detIt.id ? { ...x, cita: { ...x.cita, resultado: s.resTxt.trim() } } : x)); msg = 'Resultado guardado: ' + detIt.title; }
       if (detIt && detIt.sinFecha && s.res === 'Hecho') { patch.items = (patch.items || s.items).map((x) => (x.id === detIt.id ? { ...x, sinFecha: false, start: TISO } : x)); detD = TODAY; }
       if (detIt && detIt.ambDe != null && s.res === 'Hecho') patch.items = (patch.items || s.items).map((x) => (x.id === detIt.ambDe && x.cita ? { ...x, cita: { ...x.cita, ambEstado: 'pedida' } } : x));
-      patch.resTxt = null;
-      if (s.det && s.det.tram != null && s.res === 'Hecho') { patch.tramEst = { ...(s.tramEst || {}), [s.det.tram]: { ...((s.tramEst || {})[s.det.tram] || {}), ok: true } }; msg = 'Listo: ' + ((TRAM[s.det.tram] || {}).name || 'papeleo'); }
+      patch.resTxt = null; patch.noMot = '';
+      const txtN = [s.res === 'No se pudo' && (s.noMot || '').trim() ? 'No se pudo: ' + s.noMot.trim() : '', borr.trim()].filter(Boolean).join('\n');
+      if (dKey && (txtN || s.files.length)) {
+        const n = { f: TISO, t: txtN || 'Adjunto', ...(s.files.length ? { adj: s.files.slice() } : {}) };
+        if (s.det.tram != null) { const e = (s.tramEst || {})[s.det.tram] || {}; patch.tramEst = { ...(s.tramEst || {}), [s.det.tram]: { ...e, notas: [...(e.notas || []), n] } }; }
+        else patch.items = (patch.items || s.items).map((x) => (x.id === detIt.id ? { ...x, notas: [...(x.notas || []), n] } : x));
+        const nb = { ...(s.notaBorr || {}) }; delete nb[dKey]; patch.notaBorr = nb; patch.files = [];
+        msg = 'Nota guardada: ' + (detIt ? detIt.title : (TRAM[s.det.tram] || {}).name || 'papeleo');
+      }
+      if (s.det && s.det.tram != null && s.res === 'Hecho') { const te = patch.tramEst || s.tramEst || {}; patch.tramEst = { ...te, [s.det.tram]: { ...(te[s.det.tram] || {}), ok: true } }; msg = 'Listo: ' + ((TRAM[s.det.tram] || {}).name || 'papeleo'); }
       if (detIt && s.res === 'Hecho') { patch.done = { ...s.done, [doneKey(detIt, detD)]: true }; msg = 'Marcado como hecho: ' + detIt.title; const pg = detIt.dinero === 'gasto' && num(detIt.monto) > 0; cele = { title: pg ? '¡Pagado!' : '¡Hecho!', line: detIt.title + (pg ? ' · ' + fmt0(num(detIt.monto)) : ''), color: pg ? '#079455' : 'var(--ac)' }; }
-      if (s.res === 'Regresar otro día' && s.resDate) { const base = detIt ? detIt.title : (TRAM[s.det.tram] || {}).name; patch.items = [...s.items, { id: s.nextEv, title: base + ' (regreso)', frente: detIt ? detIt.frente : 'María', kind: 'uno', start: s.resDate, cuenta: true }]; patch.nextEv = s.nextEv + 1; msg = 'Regreso agregado al calendario: ' + fD(P0(s.resDate)); }
+      if (s.res === 'Regresar otro día' && s.resDate) { const base = detIt ? detIt.title : (TRAM[s.det.tram] || {}).name; patch.items = [...(patch.items || s.items), { id: s.nextEv, title: base + ' (regreso)', frente: detIt ? detIt.frente : 'María', kind: 'uno', start: s.resDate, cuenta: true }]; patch.nextEv = s.nextEv + 1; msg = 'Regreso agregado al calendario: ' + fD(P0(s.resDate)); }
       act(patch, msg, cele, detIt ? detIt.id : null);
     };
     const ex = { fecha: '', nota: '', ...(s.ex || {}) };
@@ -1557,7 +1574,7 @@ export class Component extends DCLogic {
       nInicio: t === 'inicio' ? 'on' : '', nCal: t === 'cal' ? 'on' : '', nDinero: DIN_TABS.includes(t) || (t === 'sub' && s.sub && s.sub.kind === 'ap') ? 'on' : '', nFrentes: t === 'frentes' || t === 'maria' || t === 'citas' || t === 'anaquel' || (t === 'sub' && s.sub && s.sub.kind === 'fr') ? 'on' : '',
       goInicio: () => set(nav('inicio')), goCal: () => set(nav('cal')), goDinero: () => set(nav('dinero')), goEstr: () => set(nav('estr')), goFrentes: () => set(nav('frentes')), goMaria: () => set(nav('maria')), goCitas: () => set(nav('citas')), goMoto: goSub('ap', 'Moto'), goMovs: () => set(nav('movs')),
       goAnaquel: () => set({ tab: 'anaquel', sheet: null, anaqBack: t === 'anaquel' ? s.anaqBack : t }),
-      stop: (e) => { if (e && e.stopPropagation) e.stopPropagation(); }, closeAll: () => set({ sheet: null }),
+      stop: (e) => { if (e && e.stopPropagation) e.stopPropagation(); }, closeAll: () => { const t = s.sheet === 'add' && s.an.text.trim() ? 'Todavía no se guarda. Lo que escribiste te espera al tocar +.' : s.sheet === 'det' && det.hasBorr ? 'La nota todavía no se guarda. Te espera en esa ficha.' : null; set(t ? { sheet: null, toast: { id: Date.now(), msg: t, prev: {} } } : { sheet: null }); },
       gl, hasCele: !!s.cele, cele: s.cele ? { hasBar: false, from: '0%', to: '0%', barLbl: '', ...s.cele } : { hasBar: false }, closeCele: () => set({ cele: null }),
       confeti: CONF,
       hasToast: !!s.toast, toastMsg: s.toast ? s.toast.msg : '', undo, closeToast: () => set({ toast: null }),
@@ -1582,7 +1599,7 @@ export class Component extends DCLogic {
       hasBorrador: !!BOR, bor: BOR ? { title: BOR.title, rule: ruleTxt(BOR) + (borEn && (BOR.kind !== 'repite' || endOf(BOR)) ? ' · ' + semTxt(dd(borSt, borEn) + 1) + ' · termina ' + DN[borEn.getDay()] + ' ' + fD(borEn) : ''), money: moneyTxt(BOR), hasMoney: !!moneyTxt(BOR) } : { hasMoney: false },
       borGuardar, borAjustar, borQuitar: () => set({ borrador: null }),
 
-      showAdd: s.sheet === 'add', openAdd: () => set({ sheet: 'add', files: [] }), an, anText: (e) => set({ an: { ...an, text: e.target.value } }), anTipos, anFrentes, anTraslados, anEsSalida: an.tipo === 'Salida o cita', anGuardar, anFecha,
+      showAdd: s.sheet === 'add', openAdd: () => set({ sheet: 'add', files: [], anAbre: !!s.an.text.trim() }), anBorr: !!s.anAbre && !!s.an.text.trim(), an, anText: (e) => set({ an: { ...an, text: e.target.value } }), anTipos, anFrentes, anTraslados, anEsSalida: an.tipo === 'Salida o cita', anGuardar, anFecha,
       files: s.files, hasFiles: s.files.length > 0, addFiles,
       showDet: s.sheet === 'det' && (!!detIt || (s.det && s.det.tram != null)), det, resOpts, resNo: s.res === 'No se pudo', resVolver: s.res === 'Regresar otro día', resDate: s.resDate, setResDate: (e) => set({ resDate: e.target.value }), guardarDet, borrarDet,
       ex, exFecha: (e) => set({ ex: { ...ex, fecha: e.target.value } }), exNota: (e) => set({ ex: { ...ex, nota: e.target.value } }), exAgregar,
