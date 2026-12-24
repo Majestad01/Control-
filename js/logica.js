@@ -10,6 +10,74 @@ const COLORS = { 'María': '#C11574', 'Dinero': '#1570EF', 'Paty': '#6938EF', 'M
 const PF0 = () => ({ id: null, title: '', frente: 'María', kind: 'uno', startMode: 'hoy', start: TISO, cada: 'semana', dias: [TODAY.getDay()], diasMes: String(TODAY.getDate()), durMode: 'tiempo', durN: '4', durU: 'meses', end: '', hora: '', horas: '', cuenta: false, dinero: 'ninguno', monto: '', paga: '', medio: '', a: 'Débito' });
 
 
+// ---- ambulancia: fecha para pedirla y estados ----
+// Si el día para pedirla cae en sábado o domingo, se recorre al viernes anterior.
+const habil = (d) => (d.getDay() === 6 ? addD(d, -1) : d.getDay() === 0 ? addD(d, -2) : d);
+const fechaAmbu = (fecha, dias) => habil(addD(P0(fecha), -dias));
+const AMB_EST = {
+  'por pedir': { corto: 'Por pedir', t: 'Ambulancia por pedir', c: 'var(--warn)', titulo: 'Pedir ambulancia para: ' },
+  proceso: { corto: 'En proceso', t: 'Ambulancia en proceso', c: '#1570EF', titulo: 'Confirmar ambulancia para: ' },
+  lista: { corto: 'Confirmada', t: 'Ambulancia confirmada', c: 'var(--ok)', titulo: 'Ambulancia confirmada para: ' },
+  fallo: { corto: 'No se pudo', t: 'Sin ambulancia: no se pudo', c: 'var(--red)', titulo: 'Conseguir otra ambulancia para: ' }
+};
+const ambClave = (c) => (c.ambEstado === 'pedida' ? 'proceso' : AMB_EST[c.ambEstado] ? c.ambEstado : 'por pedir');
+const claveHecho = (it) => it.id + '|' + ISO(P0(it.start));
+
+// Cambia el estado de la ambulancia de una cita y deja su recordatorio al día.
+export const ponerAmbulancia = (items, done, citaId, estado) => {
+  const cita = items.find((x) => x.id === citaId), amb = cita && items.find((x) => x.id === cita.cita.ambId);
+  const d = { ...done };
+  const nuevos = items.map((x) => {
+    if (x.id === citaId) return { ...x, cita: { ...x.cita, ambEstado: estado } };
+    if (amb && x.id === amb.id) {
+      delete d[claveHecho(x)];
+      const start = cita.sinFecha ? TISO : estado === 'fallo' ? TISO : ISO(fechaAmbu(cita.start, cita.cita.ambDias || 7));
+      const y = { ...x, start, title: AMB_EST[estado].titulo + cita.title };
+      if (estado === 'lista') d[claveHecho(y)] = true;
+      return y;
+    }
+    return x;
+  });
+  return { items: nuevos, done: d };
+};
+
+// ---- paquete de pendientes: AGREGA a lo que ya hay, no reemplaza nada ----
+export const aplicarPaquete = (datos, paq) => {
+  let items = [...(datos.items || [])], done = { ...(datos.done || {}) }, nid = datos.nextEv || 1, nuevos = 0, cambiados = 0;
+  nid = Math.max(nid, 1 + items.reduce((m, x) => (typeof x.id === 'number' && x.id > m ? x.id : m), 0));
+  (paq.citas || []).forEach((p) => {
+    const sinFecha = !p.fecha;
+    const iguales = items.filter((x) => x.cita && x.activo !== false && x.cita.tipo === p.tipo && (sinFecha ? x.sinFecha && x.title === p.titulo : !x.sinFecha && x.start === p.fecha && (!p.titulo || p.tipo === 'Cita' || x.title === p.titulo)));
+    let it = iguales.length === 1 ? iguales[0] : iguales.find((x) => x.title === p.titulo);
+    const papeles = (p.papeles || []).map((t) => ({ t, ok: false }));
+    if (!it) {
+      const c = { tipo: p.tipo, turno: '', ref: '', unidad: p.unidad || '', depto: p.depto || '', consultorio: '', medico: p.medico || '', folio: '', motivo: p.motivo || '', nota: p.nota || '', resultado: p.resultado || '', papeles, antes: [], pide: p.pide || '', pideQue: p.pideQue || '', vaMaria: !!p.vaMaria, traslado: p.amb ? 'Ambulancia' : '', ambDias: 7 };
+      it = { id: nid++, title: p.titulo, frente: 'María', kind: 'uno', start: p.fecha || TISO, sinFecha, hora: p.hora || '', cuenta: true, imp: !!p.importante, cita: c, fotos: [], nota: [c.unidad, c.depto].filter(Boolean).join(' · ') };
+      items.push(it); nuevos++;
+      if (p.hecha) done[claveHecho(it)] = true;
+    } else {
+      const c = { ...it.cita };
+      ['motivo', 'unidad', 'depto', 'medico', 'nota'].forEach((k) => { if (!c[k] && p[k]) c[k] = p[k]; });
+      c.papeles = [...(c.papeles || []), ...papeles.filter((x) => !(c.papeles || []).some((y) => y.t === x.t))];
+      if (p.vaMaria) c.vaMaria = true;
+      const i = items.indexOf(it); it = { ...it, cita: c }; items[i] = it; cambiados++;
+    }
+    if (!p.amb || sinFecha) return;
+    const amb = items.find((x) => x.id === it.cita.ambId && x.activo !== false);
+    if (!amb) {
+      const a = { id: nid++, title: '', frente: 'María', kind: 'uno', start: ISO(fechaAmbu(it.start, it.cita.ambDias || 7)), sinFecha: false, imp: true, cuenta: true, ambDe: it.id, activo: true, nota: 'Cita del ' + P0(it.start).getDate() + ' de ' + ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][P0(it.start).getMonth()] };
+      items.push(a);
+      items = items.map((x) => (x.id === it.id ? { ...x, cita: { ...x.cita, ambId: a.id, vaMaria: true, traslado: 'Ambulancia' } } : x));
+    }
+    if (!amb || ambClave(it.cita) === 'por pedir') ({ items, done } = ponerAmbulancia(items, done, it.id, p.amb));
+  });
+  (paq.items || []).forEach((p) => {
+    if (items.some((x) => x.title === p.titulo && x.start === p.fecha)) return;
+    items.push({ id: nid++, title: p.titulo, frente: p.frente || 'María', kind: 'uno', start: p.fecha, hora: '', cuenta: true, imp: true, nota: p.nota || '' }); nuevos++;
+  });
+  return { datos: { ...datos, items, done, nextEv: nid }, nuevos, cambiados };
+};
+
 // Lo que la app guarda en el teléfono (lo demás es de la pantalla y no se guarda).
 export const GUARDAR = ['incap', 'items', 'nextEv', 'cuentas', 'tdc', 'tdcMsi', 'moto', 'recibo', 'recibos', 'reciboMonto', 'inicial', 'guardado', 'gastos', 'inv', 'nextId', 'estrategias', 'estrActiva', 'bandeja', 'done', 'filt', 'cards', 'temaLocal', 'acentoLocal', 'grande', 'log', 'cfg', 'tramEst', 'migr', 'tdcFechas', 'edoCta', 'an', 'notaBorr'];
 // Configuración: textos y números de cada persona. Vienen en el archivo de datos, no en el código.
@@ -43,6 +111,8 @@ export const migrar = (d0) => {
   if ((d.migr || 0) < 14) d = { ...d, items: (d.items || []).map((x) => (x.ejemplo && x.activo !== false ? { ...x, activo: false } : x)), migr: 14 };
   // v1.5: el anaquel empieza a descontar solo desde hoy (no hacia atrás)
   if ((d.migr || 0) < 15) d = { ...d, inv: (d.inv || []).map((a) => ({ cuenta: 'pz', gasto: 'uso', ...a, qtyF: a.qtyF || TISO, usos: a.usos || { [TISO]: 0 } })), migr: 15 };
+  // v1.10: si el día para pedir la ambulancia caía en fin de semana, pasa al viernes
+  if ((d.migr || 0) < 16) d = { ...d, items: (d.items || []).map((x) => (x.ambDe != null && !x.sinFecha && !(d.done || {})[claveHecho(x)] ? { ...x, start: ISO(habil(P0(x.start))) } : x)), migr: 16 };
   return d;
 };
 
@@ -150,11 +220,18 @@ export class Component extends DCLogic {
     const openTram = (i) => () => set({ sheet: 'det', det: { tram: i }, res: null, resDate: '', noMot: '', files: [] });
     const openProg = (preset) => set({ sheet: 'prog', pf: { ...PF0(), ...(preset || {}) } });
 
+    // datos de la cita detrás de un renglón (la cita misma, o la cita de un aviso de ambulancia)
+    const citaDe = (it) => (it.cita ? it : it.ambDe != null ? s.items.find((x) => x.id === it.ambDe && x.cita) : null);
+    const extraCita = (it) => {
+      const p = citaDe(it), c = p && p.cita;
+      const amb = c && c.ambId && s.items.some((x) => x.id === c.ambId && x.activo !== false) ? AMB_EST[ambClave(c)] : null;
+      return { hasMot: !!(c && c.motivo), mot: c && c.motivo ? 'A qué vas: ' + c.motivo : '', hasAmb: !!amb, ambT: amb ? '● ' + amb.t : '', ambC: amb ? amb.c : 'var(--mut)' };
+    };
     const rowOf = (it, d, extra) => {
       const k = doneKey(it, d), isDone = !!s.done[k], hasM = it.dinero && it.dinero !== 'ninguno' && num(it.monto) > 0;
       let sub = (it.ap || it.frente) + (it.hora ? ' · ' + it.hora : '') + (hasM ? ' · ' + (it.dinero === 'ingreso' ? '+' : '') + fmt0(num(it.monto)) : (it.nota ? ' · ' + it.nota : ''));
       if (it.kind === 'periodo') { const st = P0(it.start), en = endOf(it); sub = it.frente + ' · día ' + (dd(st, d) + 1) + ' de ' + (dd(st, en) + 1); }
-      return { color: colorOf(it), title: it.title, sub, right: extra || whenTxt(d), tag: isDone ? 'hecho' : (it.imp ? 'importante' : (it.cuenta ? cdOf(it) : '')), tagColor: isDone ? OK : (it.imp ? WARN : 'var(--mut)'), op: isDone ? 0.55 : 1, deco: isDone ? 'line-through' : 'none', open: openDet(it, d), d, gl: s.fl && s.fl.itemId === it.id && !s.cele ? 'glow' : '' };
+      return { ...extraCita(it), color: colorOf(it), title: it.title, sub, right: extra || whenTxt(d), tag: isDone ? 'hecho' : (it.imp ? 'importante' : (it.cuenta ? cdOf(it) : '')), tagColor: isDone ? OK : (it.imp ? WARN : 'var(--mut)'), op: isDone ? 0.55 : 1, deco: isDone ? 'line-through' : 'none', open: openDet(it, d), d, gl: s.fl && s.fl.itemId === it.id && !s.cele ? 'glow' : '' };
     };
 
     // ---- próximos 7 días ----
@@ -164,6 +241,14 @@ export class Component extends DCLogic {
       if (it.urg) return;
       occ(it, TODAY, wkEnd).forEach((d) => wkAll.push(rowOf(it, d)));
       if (it.kind === 'periodo' && it.incapId == null) { const st = P0(it.start), en = endOf(it); if (st <= wkEnd && en >= TODAY && dd(st, en) <= 31) { const d = st > TODAY ? st : TODAY; wkAll.push({ ...rowOf(it, d), right: whenTxt(d), tag: cdOf(it), tagColor: 'var(--mut)' }); } }
+    });
+    // lo atrasado no se pierde: ambulancias sin confirmar y vueltas sin hacer se quedan en hoy
+    ACT.forEach((it) => {
+      if (it.urg || it.sinFecha || it.kind !== 'uno' || P0(it.start) >= TODAY || s.done[doneKey(it, P0(it.start))]) return;
+      const p = it.ambDe != null ? citaDe(it) : null;
+      const amb = p && p.activo !== false && !p.sinFecha && P0(p.start) >= TODAY && ambClave(p.cita) !== 'lista';
+      const vuelta = it.cita && (it.cita.tipo === 'Solicitud' || it.cita.tipo === 'Trámite');
+      if (amb || vuelta) wkAll.push({ ...rowOf(it, TODAY, 'atrasado'), d: TODAY, open: openDet(it, P0(it.start)), tag: 'desde ' + fD(P0(it.start)), tagColor: RED });
     });
     wkAll.sort((a, b) => a.d - b.d);
     const wk = [];
@@ -939,7 +1024,7 @@ export class Component extends DCLogic {
       let msg = 'Ficha guardada', cele = null;
       if (detIt && detIt.cita && s.resTxt != null && s.resTxt.trim() !== (detIt.cita.resultado || '')) { patch.items = s.items.map((x) => (x.id === detIt.id ? { ...x, cita: { ...x.cita, resultado: s.resTxt.trim() } } : x)); msg = 'Resultado guardado: ' + detIt.title; }
       if (detIt && detIt.sinFecha && s.res === 'Hecho') { patch.items = (patch.items || s.items).map((x) => (x.id === detIt.id ? { ...x, sinFecha: false, start: TISO } : x)); detD = TODAY; }
-      if (detIt && detIt.ambDe != null && s.res === 'Hecho') patch.items = (patch.items || s.items).map((x) => (x.id === detIt.ambDe && x.cita ? { ...x, cita: { ...x.cita, ambEstado: 'pedida' } } : x));
+      if (detIt && detIt.ambDe != null && s.res === 'Hecho') patch.items = (patch.items || s.items).map((x) => (x.id === detIt.ambDe && x.cita ? { ...x, cita: { ...x.cita, ambEstado: 'lista' } } : x));
       patch.resTxt = null; patch.noMot = '';
       const txtN = [s.res === 'No se pudo' && (s.noMot || '').trim() ? 'No se pudo: ' + s.noMot.trim() : '', borr.trim()].filter(Boolean).join('\n');
       if (dKey && (txtN || s.files.length)) {
@@ -1089,9 +1174,9 @@ export class Component extends DCLogic {
       if (it.sinFecha) return { t: c.tipo === 'Cita' ? 'por sacar cita' : 'por hacer, sin fecha', c: RED, listo: false };
       return { t: 'con fecha', c: 'var(--ac)', listo: false };
     };
-    const CF0 = (o) => ({ id: null, tipo: 'Cita', tieneFecha: true, fecha: TISO, hora: '', turno: '', ref: '', unidad: '', depto: '', consultorio: '', medico: '', folio: '', estTipo: '', zona: '', estudio: '', prep: '', tramite: '', papelesTxt: '', traslado: '', vaMaria: false, amb: false, ambDias: '7', nota: '', fotos: [], paraCita: null, vieneDe: null, pide: 'Cita', pideQue: '', reemplaza: null, tramIdx: null, ...(o || {}) });
+    const CF0 = (o) => ({ id: null, tipo: 'Cita', tieneFecha: true, fecha: TISO, hora: '', turno: '', ref: '', unidad: '', depto: '', consultorio: '', medico: '', folio: '', estTipo: '', zona: '', estudio: '', prep: '', tramite: '', papelesTxt: '', traslado: '', vaMaria: false, amb: false, ambDias: '7', nota: '', fotos: [], paraCita: null, vieneDe: null, pide: 'Cita', pideQue: '', motivo: '', reemplaza: null, tramIdx: null, ...(o || {}) });
     const cf = CF0(s.cf || {}), cfUp = (o) => set({ cf: { ...cf, ...o } }), cfSet = {};
-    ['fecha', 'hora', 'unidad', 'depto', 'consultorio', 'medico', 'folio', 'zona', 'estudio', 'prep', 'tramite', 'papelesTxt', 'nota', 'ambDias', 'pideQue'].forEach((k) => { cfSet[k] = (e) => cfUp({ [k]: e.target.value }); });
+    ['fecha', 'hora', 'unidad', 'depto', 'consultorio', 'medico', 'folio', 'zona', 'estudio', 'prep', 'tramite', 'papelesTxt', 'nota', 'ambDias', 'pideQue', 'motivo'].forEach((k) => { cfSet[k] = (e) => cfUp({ [k]: e.target.value }); });
     const citaLugar = (c) => [c.unidad, c.depto, c.consultorio ? 'consultorio ' + c.consultorio : ''].filter(Boolean).join(' · ');
     const estNombre = (c) => [c.estTipo, c.zona || c.estudio].filter(Boolean).join(' de ');
     const citaTitulo = (c) => c.tipo === 'Solicitud' ? 'Solicitud · ' + (c.pideQue || (c.pide || 'cita').toLowerCase() + (c.depto ? ' de ' + c.depto : '')) : c.tipo + ' · ' + (c.tipo === 'Estudio' && (c.estTipo || c.zona || c.estudio) ? estNombre(c) : c.tipo === 'Trámite' && c.tramite ? c.tramite : c.depto || c.unidad || 'María');
@@ -1099,14 +1184,13 @@ export class Component extends DCLogic {
     const editVals = (it) => { const c = it.cita, amb = c.ambId ? itemDe(c.ambId) : null; return { ...c, ref: c.ref || (c.folio ? 'Folio' : ''), id: it.id, tieneFecha: !it.sinFecha, fecha: it.sinFecha ? TISO : it.start, hora: it.hora || '', papelesTxt: (c.papeles || []).map((x) => x.t).join('\n'), fotos: it.fotos || [], amb: !!(amb && amb.activo !== false), ambDias: String(c.ambDias || 7), paraCita: null, vieneDe: null, reemplaza: null, tramIdx: null }; };
     const editCita = (it, o) => openCita({ ...editVals(it), ...(o || {}) });
     const siguienteCita = (it) => openCita({ tipo: 'Cita', unidad: it.cita.unidad, depto: it.cita.depto, consultorio: it.cita.consultorio, medico: it.cita.medico, traslado: it.cita.traslado, ref: it.cita.ref, folio: '', vaMaria: !!it.cita.vaMaria, tieneFecha: false, vieneDe: it.id });
-    // ambulancia: un aviso "Pedir ambulancia" N días antes de la cita
-    const AMB_TXT = (titulo) => 'Pedir ambulancia para: ' + titulo;
+    // ambulancia: un aviso "Pedir ambulancia" N días antes de la cita (nunca en fin de semana)
     const guardarCita = () => {
       if (cf.tieneFecha && !cf.fecha) { toastErr('Elige la fecha, o marca que todavía no tiene.'); return; }
       const prevIt = cf.id != null ? itemDe(cf.id) : null, prevC = prevIt ? prevIt.cita : {};
       const viejos = prevC.papeles || [];
       const papeles = String(cf.papelesTxt || '').split('\n').map((t) => t.trim()).filter(Boolean).map((t) => ({ t, ok: !!(viejos.find((v) => v.t === t) || {}).ok }));
-      const c = { ...prevC, tipo: cf.tipo, turno: cf.turno, ref: cf.ref, unidad: cf.unidad.trim(), depto: cf.depto.trim(), consultorio: cf.consultorio.trim(), medico: cf.medico.trim(), folio: cf.ref === 'Folio' ? cf.folio.trim() : '', estTipo: cf.tipo === 'Estudio' ? cf.estTipo : '', zona: cf.tipo === 'Estudio' ? cf.zona.trim() : '', estudio: cf.tipo === 'Estudio' ? cf.estudio.trim() : '', prep: cf.prep.trim(), tramite: cf.tramite.trim(), papeles, traslado: cf.vaMaria ? (cf.amb ? 'Ambulancia' : cf.traslado) : cf.traslado, vaMaria: !!cf.vaMaria, ambDias: Math.max(1, Math.round(num(cf.ambDias)) || 7), nota: cf.nota.trim(), antes: prevC.antes || [], vieneDe: prevC.vieneDe || cf.vieneDe || null, pide: cf.tipo === 'Solicitud' ? cf.pide : '', pideQue: cf.tipo === 'Solicitud' ? cf.pideQue.trim() : '' };
+      const c = { ...prevC, tipo: cf.tipo, turno: cf.turno, ref: cf.ref, unidad: cf.unidad.trim(), depto: cf.depto.trim(), consultorio: cf.consultorio.trim(), medico: cf.medico.trim(), folio: cf.ref === 'Folio' ? cf.folio.trim() : '', estTipo: cf.tipo === 'Estudio' ? cf.estTipo : '', zona: cf.tipo === 'Estudio' ? cf.zona.trim() : '', estudio: cf.tipo === 'Estudio' ? cf.estudio.trim() : '', prep: cf.prep.trim(), tramite: cf.tramite.trim(), papeles, traslado: cf.vaMaria ? (cf.amb ? 'Ambulancia' : cf.traslado) : cf.traslado, vaMaria: !!cf.vaMaria, ambDias: Math.max(1, Math.round(num(cf.ambDias)) || 7), nota: cf.nota.trim(), motivo: String(cf.motivo || '').trim(), antes: prevC.antes || [], vieneDe: prevC.vieneDe || cf.vieneDe || null, pide: cf.tipo === 'Solicitud' ? cf.pide : '', pideQue: cf.tipo === 'Solicitud' ? cf.pideQue.trim() : '' };
       const id = prevIt ? prevIt.id : s.nextEv;
       let nid = prevIt ? s.nextEv : s.nextEv + 1;
       const titulo = citaTitulo(c);
@@ -1117,25 +1201,28 @@ export class Component extends DCLogic {
       const ambViejo = c.ambId ? items.find((x) => x.id === c.ambId) : null;
       const quiereAmb = !!(cf.vaMaria && cf.amb);
       if (quiereAmb) {
-        const fechaAmb = cf.tieneFecha ? ISO(addD(P0(cf.fecha), -c.ambDias)) : TISO;
-        const datosAmb = { title: AMB_TXT(titulo), frente: 'María', kind: 'uno', start: fechaAmb, sinFecha: !cf.tieneFecha, imp: true, cuenta: true, ambDe: id, activo: true, nota: cf.tieneFecha ? c.ambDias + ' días antes de la cita del ' + fD(P0(cf.fecha)) : 'Se programa cuando la cita tenga fecha' };
+        const fechaAmb = cf.tieneFecha ? ISO(fechaAmbu(cf.fecha, c.ambDias)) : TISO;
+        const datosAmb = { title: AMB_EST[ambClave(c)].titulo + titulo, frente: 'María', kind: 'uno', start: fechaAmb, sinFecha: !cf.tieneFecha, imp: true, cuenta: true, ambDe: id, activo: true, nota: cf.tieneFecha ? c.ambDias + ' días antes de la cita del ' + fD(P0(cf.fecha)) : 'Se programa cuando la cita tenga fecha' };
         if (ambViejo) {
-          const yaPedida = c.ambEstado === 'pedida';
-          if (yaPedida && prevIt && (prevIt.start !== it.start || prevIt.sinFecha !== it.sinFecha)) { aviso = ' Ojo: la ambulancia ya estaba pedida para la fecha anterior; avisa a quien te la dio para cambiarla, y márcala otra vez cuando quede.'; c.ambEstado = 'por pedir'; }
+          const yaPedida = ['pedida', 'proceso', 'lista'].includes(c.ambEstado);
+          if (yaPedida && prevIt && (prevIt.start !== it.start || prevIt.sinFecha !== it.sinFecha)) { aviso = ' Ojo: la ambulancia ya estaba pedida para la fecha anterior; avisa a quien te la dio para cambiarla, y márcala otra vez cuando quede.'; c.ambEstado = 'por pedir'; datosAmb.title = AMB_EST['por pedir'].titulo + titulo; }
           items = items.map((x) => (x.id === ambViejo.id ? { ...x, ...datosAmb } : x)); if (c.ambEstado === 'no') c.ambEstado = 'por pedir';
         } else { items.push({ ...datosAmb, id: nid }); c.ambId = nid; nid++; c.ambEstado = 'por pedir'; }
       } else if (ambViejo && ambViejo.activo !== false) {
         items = items.map((x) => (x.id === ambViejo.id ? { ...x, activo: false } : x));
-        if (c.ambEstado === 'pedida') aviso = ' Ya la habías pedido: avisa para cancelarla con quien te la dio.';
+        if (['pedida', 'proceso', 'lista'].includes(c.ambEstado)) aviso = ' Ya la habías pedido: avisa para cancelarla con quien te la dio.';
         c.ambEstado = 'no';
       }
       items = items.map((x) => (x.id === id ? { ...x, cita: { ...c } } : x));
+      let doneAmb = s.done;
+      // el aviso confirmado queda palomeado; si no se pudo, se queda en hoy
+      if (quiereAmb && cf.tieneFecha && (c.ambEstado === 'lista' || c.ambEstado === 'fallo')) { const r = ponerAmbulancia(items, doneAmb, id, c.ambEstado); items = r.items; doneAmb = r.done; }
       // si se creó para ir antes de otra cita, se agrega como paso de esa cita
       if (!prevIt && cf.paraCita != null) items = items.map((x) => (x.id === cf.paraCita && x.cita ? { ...x, cita: { ...x.cita, antes: [...(x.cita.antes || []), { id: Date.now(), t: titulo, link: id, ok: false }] } } : x));
       // si viene de un resultado, la anterior queda ligada
       if (!prevIt && cf.vieneDe != null) items = items.map((x) => (x.id === cf.vieneDe && x.cita ? { ...x, cita: { ...x.cita, siguiente: id } } : x));
       // si viene de una solicitud que ya se resolvió: la solicitud queda resuelta y lo que esperaba a la solicitud ahora espera a esto
-      let tramEst = s.tramEst || {}, done = s.done;
+      let tramEst = s.tramEst || {}, done = doneAmb;
       if (!prevIt && cf.reemplaza != null) {
         const sol = itemDe(cf.reemplaza);
         if (sol) {
@@ -1147,7 +1234,7 @@ export class Component extends DCLogic {
       }
       if (!prevIt && cf.tramIdx != null) tramEst = { ...tramEst, [cf.tramIdx]: { ...(tramEst[cf.tramIdx] || {}), link: id } };
       const d = P0(it.start);
-      const msg = (prevIt ? 'Cambios guardados: ' : it.sinFecha ? (c.tipo === 'Solicitud' ? 'Anotado, por ir a preguntar: ' : 'Anotado, falta sacar fecha: ') : 'En el calendario: ') + titulo + (it.sinFecha ? '' : ', ' + whenTxt(d)) + (aviso && !(quiereAmb && !ambViejo && cf.tieneFecha) ? '.' : '') + (quiereAmb && !ambViejo && cf.tieneFecha ? '. Pedir ambulancia el ' + fD(addD(d, -c.ambDias)) + '.' : '') + aviso;
+      const msg = (prevIt ? 'Cambios guardados: ' : it.sinFecha ? (c.tipo === 'Solicitud' ? 'Anotado, por ir a preguntar: ' : 'Anotado, falta sacar fecha: ') : 'En el calendario: ') + titulo + (it.sinFecha ? '' : ', ' + whenTxt(d)) + (aviso && !(quiereAmb && !ambViejo && cf.tieneFecha) ? '.' : '') + (quiereAmb && !ambViejo && cf.tieneFecha ? '. Pedir ambulancia el ' + fD(habil(addD(d, -c.ambDias))) + '.' : '') + aviso;
       act({ items, nextEv: nid, ...(tramEst !== (s.tramEst || {}) ? { tramEst } : {}), ...(done !== s.done ? { done } : {}), sheet: cf.paraCita != null ? 'det' : null, det: cf.paraCita != null ? { id: cf.paraCita, iso: (itemDe(cf.paraCita) || {}).start || TISO } : s.det, cf: null, ...(it.sinFecha ? {} : { sel: it.start, calY: d.getFullYear(), calM: d.getMonth() }) }, msg, null, id);
     };
     const leerFoto = (e) => {
@@ -1165,7 +1252,7 @@ export class Component extends DCLogic {
     const papLineas = String(cf.papelesTxt || '').split('\n').map((t) => t.trim()).filter(Boolean);
     const cfPapRapidos = PAPELES_BASE.map((name) => { const on = papLineas.some((t) => t.toLowerCase() === name.toLowerCase()); return { name, on: on ? 'on' : '', pick: () => cfUp({ papelesTxt: (on ? papLineas.filter((t) => t.toLowerCase() !== name.toLowerCase()) : [...papLineas, name]).join('\n') }) }; });
     const cfFotos = (cf.fotos || []).map((src, i) => ({ src, quitar: () => cfUp({ fotos: cf.fotos.filter((_, j) => j !== i) }) }));
-    const cfAmbTxt = !cf.amb ? '' : cf.tieneFecha && cf.fecha ? 'Te aparece "Pedir ambulancia" el ' + DN[addD(P0(cf.fecha), -(Math.round(num(cf.ambDias)) || 7)).getDay()] + ' ' + fD(addD(P0(cf.fecha), -(Math.round(num(cf.ambDias)) || 7))) + ', con cuenta regresiva.' : 'Cuando le pongas fecha, se programa sola.';
+    const cfAmbTxt = !cf.amb ? '' : cf.tieneFecha && cf.fecha ? 'Te aparece "Pedir ambulancia" el ' + DN[fechaAmbu(cf.fecha, Math.round(num(cf.ambDias)) || 7).getDay()] + ' ' + fD(fechaAmbu(cf.fecha, Math.round(num(cf.ambDias)) || 7)) + ', con cuenta regresiva.' : 'Cuando le pongas fecha, se programa sola.';
     // pantalla de citas
     const cTipoSel = s.citaFilt || 'Todo', cLugarSel = s.citaLugar || null;
     const pasaFiltro = (it) => (cTipoSel === 'Todo' || it.cita.tipo === cTipoSel) && (!cLugarSel || it.cita.unidad === cLugarSel || it.cita.depto === cLugarSel);
@@ -1177,6 +1264,12 @@ export class Component extends DCLogic {
     const pasoListo = (p) => { if (p.link != null) { const l = itemDe(p.link); return !!l && etapaDe(l).listo; } return !!p.ok; };
     const CACT = CITAS.filter((it) => it.activo !== false && !it.ambDe && pasaFiltro(it));
     const citasSin = CACT.filter((it) => it.sinFecha).map(citaRow);
+    // apartado de ambulancias: una por cada cita que viene
+    const ambLista = CITAS.filter((it) => it.activo !== false && it.cita.ambId && s.items.some((x) => x.id === it.cita.ambId && x.activo !== false) && (it.sinFecha || P0(it.start) >= TODAY))
+      .sort((a, b) => P0(a.start) - P0(b.start)).map((it) => {
+        const e = AMB_EST[ambClave(it.cita)], a = itemDe(it.cita.ambId);
+        return { t: it.cita.motivo || it.title, sub: it.sinFecha ? 'cita sin fecha' : 'Cita ' + whenTxt(P0(it.start)) + ' · pedir ' + whenTxt(P0(a.start)), est: e.corto, c: e.c, open: () => { openDet(it, P0(it.start))(); set({ detTog: { amb: true } }); } };
+      });
     const solCerrada = (it) => it.cita.tipo === 'Solicitud' && etapaDe(it).listo;
     const citasProx = CACT.filter((it) => !it.sinFecha && !solCerrada(it) && (P0(it.start) >= TODAY || (it.cita.tipo === 'Estudio' && !etapaDe(it).listo && citaHecha(it)))).sort((a, b) => P0(a.start) - P0(b.start) || String(a.hora).localeCompare(String(b.hora))).map(citaRow);
     const citasPas = CACT.filter((it) => !it.sinFecha && (solCerrada(it) || P0(it.start) < TODAY) && !(it.cita.tipo === 'Estudio' && !etapaDe(it).listo && citaHecha(it))).sort((a, b) => P0(b.start) - P0(a.start)).map(citaRow);
@@ -1185,7 +1278,9 @@ export class Component extends DCLogic {
     // ---- ficha de una cita: referencia, pasos antes, resultado, qué sigue y ambulancia ----
     const updCita = (items, id, f) => items.map((x) => (x.id === id && x.cita ? { ...x, cita: f(x.cita) } : x));
     det.para = []; det.hasPara = false; det.showPara = false; det.paraLbl = ''; det.ligarPara = () => {};
-    det.antes = []; det.hasAntes = false; det.hasAmb = false; det.ambTxt = ''; det.ambActs = []; det.sigue = []; det.hasSigue = false; det.sigueTxt = ''; det.hasSigueTxt = false; det.verSigue = null;
+    det.antes = []; det.hasAntes = false; det.hasAmb = false; det.ambTxt = ''; det.ambActs = []; det.ambOpts = []; det.hasAmbR = false;
+    const pCita = detIt ? citaDe(detIt) : null; det.hasMot = !!(pCita && pCita.cita.motivo); det.mot = det.hasMot ? pCita.cita.motivo : '';
+    const ambBotones = (p) => Object.keys(AMB_EST).map((k) => { const e = AMB_EST[k], on = ambClave(p.cita) === k; return { name: e.corto, aria: on ? 'true' : 'false', bg: on ? e.c : 'transparent', fg: on ? 'var(--sf)' : e.c, bd: e.c, pick: () => { if (on) return; const r = ponerAmbulancia(s.items, s.done, p.id, k); act({ items: r.items, done: r.done }, e.t + ': ' + p.title, k === 'lista' ? { title: '¡Ambulancia confirmada!', line: p.title + (p.sinFecha ? '' : ' · ' + whenTxt(P0(p.start))), color: '#067647' } : null, p.id); } }; }); det.sigue = []; det.hasSigue = false; det.sigueTxt = ''; det.hasSigueTxt = false; det.verSigue = null;
     det.resLbl = ''; det.resVal = ''; det.esAmb = false; det.hasPrim = false; det.prim = { name: '', go: () => {} }; det.esSol = false; det.noSol = true; det.hideRes = !!(detIt && detIt.cita && detIt.cita.tipo === 'Solicitud'); det.dijeron = []; det.hasDijeron = false; det.abre = {}; det.tog = {}; det.secTit = {}; det.flecha = {};
     const esSolX = (c) => c.tipo === 'Solicitud';
     if (dc && detIt) {
@@ -1193,9 +1288,10 @@ export class Component extends DCLogic {
       det.tags = detIt.sinFecha ? ['Todavía sin fecha', et.t] : (et.t === 'con fecha' ? det.tags : [et.t].concat(det.tags));
       if (detIt.sinFecha) det.hasRule = false;
       const amb = dc.ambId ? itemDe(dc.ambId) : null, ambOn = !!(amb && amb.activo !== false);
-      const ambEst = !dc.vaMaria ? '' : dc.ambEstado === 'pedida' && ambOn ? 'ya pedida' : ambOn ? (amb.sinFecha ? 'pedirla cuando tenga fecha' : 'pedirla el ' + fD(P0(amb.start))) : 'no se necesita';
+      const ambK = ambClave(dc), ambHecha = ambOn && ambK !== 'por pedir';
+      const ambEst = !dc.vaMaria ? '' : !ambOn ? 'no se necesita' : ambK !== 'por pedir' ? AMB_EST[ambK].corto.toLowerCase() : amb.sinFecha ? 'pedirla cuando tenga fecha' : 'pedirla el ' + fD(P0(amb.start));
       const vieneIt = dc.vieneDe != null ? itemDe(dc.vieneDe) : null, sigIt = dc.siguiente != null && dc.siguiente !== 'nada' ? itemDe(dc.siguiente) : null;
-      det.citaRows = [['Qué es', dc.tipo], ['En qué va', et.t === 'con fecha' ? '' : et.t], ['Unidad médica', dc.unidad], ['Departamento', dc.depto], ['Consultorio', dc.consultorio], ['Médico', dc.medico], ['Turno', dc.turno], ['Referencia', dc.ref === 'Tarjetón' ? 'Está en el tarjetón' : dc.folio ? 'Folio ' + dc.folio : dc.folio], ['Estudio', dc.tipo === 'Estudio' ? estNombre(dc) || dc.estudio : dc.estudio], ['Preparación', dc.prep], ['Trámite', dc.tramite], ['¿Va María?', dc.vaMaria ? 'Sí' : ''], ['Ambulancia', ambEst], ['Cómo llegas', dc.traslado], ['Viene de', vieneIt ? vieneIt.title : ''], ['Notas', dc.nota]].filter((r) => r[1]).map(([k, v]) => ({ k, v }));
+      det.citaRows = [['A qué vas', dc.motivo], ['Qué es', dc.tipo], ['En qué va', et.t === 'con fecha' ? '' : et.t], ['Unidad médica', dc.unidad], ['Departamento', dc.depto], ['Consultorio', dc.consultorio], ['Médico', dc.medico], ['Turno', dc.turno], ['Referencia', dc.ref === 'Tarjetón' ? 'Está en el tarjetón' : dc.folio ? 'Folio ' + dc.folio : dc.folio], ['Estudio', dc.tipo === 'Estudio' ? estNombre(dc) || dc.estudio : dc.estudio], ['Preparación', dc.prep], ['Trámite', dc.tramite], ['¿Va María?', dc.vaMaria ? 'Sí' : ''], ['Ambulancia', ambEst], ['Cómo llegas', dc.traslado], ['Viene de', vieneIt ? vieneIt.title : ''], ['Notas', dc.nota]].filter((r) => r[1]).map(([k, v]) => ({ k, v }));
       // pasos antes de esta cita, en orden: cada uno espera al anterior
       let pend = null;
       det.antes = (dc.antes || []).map((p, i) => {
@@ -1241,24 +1337,25 @@ export class Component extends DCLogic {
       det.sigueTxt = sigIt ? 'Lo que sigue: ' + sigIt.title + ' · ' + etapaDe(sigIt).t : dc.siguiente === 'nada' ? 'Anotaste que por ahora no sigue nada.' : '';
       det.hasSigueTxt = !!det.sigueTxt; det.verSigue = sigIt ? openDet(sigIt, P0(sigIt.start)) : () => {};
       // ambulancia
-      det.hasAmb = !!dc.vaMaria; det.ambTxt = 'Ambulancia: ' + ambEst + (dc.ambEstado === 'pedida' && ambOn ? '. Si cambia la fecha, avisa a quien te la dio.' : '');
-      const ambPedida = () => { const items = updCita(s.items, id, (c) => ({ ...c, ambEstado: 'pedida' })); act({ items, ...(amb && !amb.sinFecha ? { done: { ...s.done, [doneKey(amb, P0(amb.start))]: true } } : {}) }, 'Ambulancia pedida para: ' + detIt.title, { title: '¡Ambulancia pedida!', line: detIt.title + (detIt.sinFecha ? '' : ' · ' + whenTxt(P0(detIt.start))), color: '#C11574' }, id); };
-      const ambNo = () => { const items = updCita(s.items.map((x) => (amb && x.id === amb.id ? { ...x, activo: false } : x)), id, (c) => ({ ...c, ambEstado: 'no' })); act({ items }, 'Ya no se pide ambulancia para: ' + detIt.title + (dc.ambEstado === 'pedida' ? '. Ya la habías pedido: avisa para cancelarla.' : '. Puedes deshacerlo.'), null, id); };
-      det.ambActs = ambOn ? (dc.ambEstado === 'pedida' ? [{ name: 'Ya no la requiero', go: ambNo }] : [{ name: 'Ya la pedí', go: ambPedida }, { name: 'Ya no la requiero', go: ambNo }]) : [{ name: 'Pedir ambulancia', go: () => editCita(detIt, { vaMaria: true, amb: true }) }];
+      det.hasAmb = !!dc.vaMaria; det.ambTxt = 'Ambulancia: ' + ambEst + (ambHecha && ambK !== 'fallo' ? '. Si cambia la fecha, avisa a quien te la dio.' : '');
+      det.ambOpts = ambOn ? ambBotones(detIt) : [];
+      const ambPedida = () => { const r = ponerAmbulancia(s.items, s.done, id, 'proceso'); act({ items: r.items, done: r.done }, 'Ambulancia en proceso: ' + detIt.title, null, id); };
+      const ambNo = () => { const items = updCita(s.items.map((x) => (amb && x.id === amb.id ? { ...x, activo: false } : x)), id, (c) => ({ ...c, ambEstado: 'no' })); act({ items }, 'Ya no se pide ambulancia para: ' + detIt.title + (ambHecha ? '. Ya la habías pedido: avisa para cancelarla.' : '. Puedes deshacerlo.'), null, id); };
+      det.ambActs = ambOn ? [{ name: 'Ya no la requiero', go: ambNo }] : [{ name: 'Pedir ambulancia', go: () => editCita(detIt, { vaMaria: true, amb: true }) }];
       // lo que toca ahora: un solo botón grande arriba
       const esSol = dc.tipo === 'Solicitud';
       det.esSol = esSol; det.noSol = !esSol;
       det.prim = esSol && !et.listo ? { name: 'Ya fui: ¿qué me dijeron?', go: () => set({ sheet: 'dijeron', dj: { op: '', fecha: '', doc: '', nota: '' } }) }
         : detIt.sinFecha ? { name: 'Ya me dieron fecha', go: () => editCita(detIt, { tieneFecha: true, fecha: TISO }) }
         : dc.tipo === 'Estudio' && citaHecha(detIt) && !dc.resultado ? { name: 'Anotar el resultado', go: () => set({ detTog: { ...(s.detTog || {}), res: true } }) }
-        : ambOn && dc.ambEstado !== 'pedida' && !amb.sinFecha && dd(TODAY, P0(amb.start)) <= 0 ? { name: 'Ya pedí la ambulancia', go: ambPedida } : null;
+        : ambOn && ambK === 'por pedir' && !amb.sinFecha && dd(TODAY, P0(amb.start)) <= 0 ? { name: 'Ya pedí la ambulancia', go: ambPedida } : null;
       det.hasPrim = !!det.prim; if (!det.prim) det.prim = { name: '', go: () => {} };
       det.actions = [{ name: 'Editar', go: () => editCita(detIt) }, { name: 'Ver todas', go: () => set({ sheet: null, tab: 'citas' }) }];
       // lo que te han dicho (solicitudes)
       det.dijeron = (dc.dijeron || []).slice().reverse().map((x) => ({ t: x.t, sub: whenTxt(P0(x.f)) })); det.hasDijeron = det.dijeron.length > 0;
       // secciones que se abren y cierran
       const papPend = (dc.papeles || []).filter((x) => !x.ok).length;
-      const abreDef = { datos: false, antes: det.hasAntes && det.antes.some((x) => x.n !== '✓'), papeles: papPend > 0, amb: ambOn && dc.ambEstado !== 'pedida', res: det.hasSigue || (dc.tipo === 'Estudio' && citaHecha(detIt)) };
+      const abreDef = { datos: false, antes: det.hasAntes && det.antes.some((x) => x.n !== '✓'), papeles: papPend > 0, amb: ambOn && ambK !== 'lista', res: det.hasSigue || (dc.tipo === 'Estudio' && citaHecha(detIt)) };
       const tog = s.detTog || {}, abre = {}, togF = {};
       Object.keys(abreDef).forEach((k) => { abre[k] = tog[k] != null ? !!tog[k] : abreDef[k]; togF[k] = () => set({ detTog: { ...tog, [k]: !abre[k] } }); });
       det.abre = abre; det.tog = togF;
@@ -1268,6 +1365,7 @@ export class Component extends DCLogic {
     if (detIt && detIt.ambDe != null) {
       const padre = itemDe(detIt.ambDe);
       det.esAmb = true;
+      if (padre) { det.hasAmbR = true; det.ambOpts = ambBotones(padre); }
       if (padre) det.actions = [{ name: 'Ver la cita', go: openDet(padre, P0(padre.start)) }].concat(det.actions);
     }
     // ---- "¿Qué te dijeron?" de una solicitud ----
@@ -1444,7 +1542,7 @@ export class Component extends DCLogic {
         }, color: 'transparent' },
         { name: 'Historial de cambios', sub: 'cada cambio guarda un respaldo; puedes volver atrás', mark: '›', pick: () => { set({ sheet: 'hist' }); if (this.props.cargarRespaldos) this.props.cargarRespaldos(); }, color: 'transparent' },
         { name: 'Guardar mis datos en un archivo', sub: 'para guardarlo en Drive, WhatsApp o tu correo', mark: '↓', pick: () => this.props.exportar && this.props.exportar(), color: 'transparent' },
-        { name: 'Cargar un archivo de datos', sub: 'tus datos iniciales o un respaldo; antes se guarda lo de ahora', mark: '↑', pick: () => this.props.importar && this.props.importar(), color: 'transparent' },
+        { name: 'Cargar un archivo de datos', sub: 'un respaldo o un paquete de pendientes; antes se guarda lo de ahora', mark: '↑', pick: () => this.props.importar && this.props.importar(), color: 'transparent' },
         { name: 'Versión de la app', sub: (this.props.version || '') + ' · los datos viven solo en este teléfono', mark: '', pick: () => {}, color: 'transparent' }
       ];
     }
@@ -1653,7 +1751,7 @@ export class Component extends DCLogic {
       djTip: dj.op === '0' ? (djPide === 'Incapacidad' ? 'La solicitud queda resuelta y te abro el registro de la incapacidad.' : 'Te abro la ' + djPide.toLowerCase() + ' para que pongas la fecha y la hora. La solicitud queda resuelta y lo que esperaba por ella, ahora espera a esto.') : dj.op === '1' ? 'La misma solicitud se mueve a ese día.' : dj.op === '2' ? 'El documento se agrega a los papeles que llevas.' : dj.op === '3' ? 'La solicitud se cierra y queda la nota.' : '', djHayTip: dj.op !== '',
       cadena, hasCadena: cadena.length > 0, citasResumen, incModos, incEsPedir: inc.modo === 'pedir', incEsTengo: inc.modo !== 'pedir', incPedir,
       cfPides, cfPapRapidos, cfEsSol: cf.tipo === 'Solicitud', cfNoSol: cf.tipo !== 'Solicitud',
-      isCitas: t === 'citas', citasSin, hasCitasSin: citasSin.length > 0, citasProx, citasPas, hasCitasProx: citasProx.length > 0, noCitasProx: citasProx.length === 0, hasCitasPas: citasPas.length > 0, citaFiltros, citaLugares, hasCitaLugares: citaLugares.length > 1,
+      isCitas: t === 'citas', ambLista, hasAmbLista: ambLista.length > 0, citasSin, hasCitasSin: citasSin.length > 0, citasProx, citasPas, hasCitasProx: citasProx.length > 0, noCitasProx: citasProx.length === 0, hasCitasPas: citasPas.length > 0, citaFiltros, citaLugares, hasCitaLugares: citaLugares.length > 1,
       nuevaCita: () => openCita(), showCita: s.sheet === 'cita', cf, cfSet, cfTipos, cfTurnos, cfTraslados, cfFotos, hasCfFotos: cfFotos.length > 0, leerFoto, guardarCita, cfHead: cf.id != null ? 'Editar' : 'Nueva', cfBtn: cf.id != null ? 'Guardar cambios' : 'Guardar en el calendario',
       cfEsEstudio: cf.tipo === 'Estudio', cfEsTramite: cf.tipo === 'Trámite', listaUnidades, listaDeptos, listaMedicos,
       cfFechas, cfTieneFecha: !!cf.tieneFecha, cfRefs, cfEsFolio: cf.ref === 'Folio', cfEsTarjeton: cf.ref === 'Tarjetón', cfEstTipos, cfAmbTxt, cfHayAmbTxt: !!cfAmbTxt, cfVaMaria: !!cf.vaMaria, cfAmb: !!cf.amb,

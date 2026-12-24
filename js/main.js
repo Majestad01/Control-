@@ -1,9 +1,9 @@
 import { render } from '../vendor/preact.mjs';
 import { crearPlantilla } from './plantilla.js';
-import { Component, GUARDAR, ESTADO_VACIO, CFG0, migrar } from './logica.js';
+import { Component, GUARDAR, ESTADO_VACIO, CFG0, migrar, aplicarPaquete } from './logica.js';
 import { cargarEstado, guardarEstado, agregarRespaldo, listarRespaldos, leerRespaldo, pedirQueNoSeBorre } from './almacen.js';
 
-export const VERSION = '1.9.4 · notas que sí se guardan';
+export const VERSION = '1.10.0 · ambulancias ligadas a las citas';
 const raiz = document.getElementById('app');
 const pintarPlantilla = crearPlantilla(document.getElementById('tpl'));
 
@@ -58,8 +58,18 @@ async function iniciar() {
       inp.type = 'file'; inp.accept = '.json,application/json,text/plain';
       inp.onchange = async () => {
         const f = inp.files && inp.files[0]; if (!f) return;
-        let d = null;
-        try { d = validar(JSON.parse(await f.text())); } catch (e) { d = null; }
+        let d = null, json = null;
+        try { json = JSON.parse(await f.text()); } catch (e) { json = null; }
+        if (json && json.app === 'control' && json.tipo === 'agregar') {
+          try {
+            const prev = datosDe(app.state), r = aplicarPaquete(prev, json);
+            respaldar('Antes de agregar ' + f.name);
+            app.setState({ items: r.datos.items, done: r.datos.done, nextEv: r.datos.nextEv, bienvenida: false, sheet: null, tab: 'inicio', sub: null, det: null, rep: null });
+            aviso(app, 'Agregado: ' + r.nuevos + ' nuevos y ' + r.cambiados + ' completados. Lo demás quedó igual.', prev);
+          } catch (e) { console.error(e); aviso(app, 'No se pudo agregar ese archivo. No se cambió nada.'); }
+          return;
+        }
+        d = validar(json);
         if (!d) { aviso(app, 'Ese archivo no es un respaldo de Control.'); return; }
         respaldar('Antes de cargar el archivo ' + f.name);
         ponerDatos(d, 'Datos cargados de ' + f.name + '. Revisa que los saldos estén al día.');
