@@ -75,7 +75,12 @@ export const aplicarPaquete = (datos, paq) => {
     if (items.some((x) => x.title === p.titulo && x.start === p.fecha)) return;
     items.push({ id: nid++, title: p.titulo, frente: p.frente || 'María', kind: 'uno', start: p.fecha, hora: '', cuenta: true, imp: true, nota: p.nota || '' }); nuevos++;
   });
-  return { datos: { ...datos, items, done, nextEv: nid }, nuevos, cambiados };
+  const pend = [...(datos.pend || [])];
+  (paq.pend || []).forEach((p, i) => {
+    if (pend.some((x) => x.frente === p.frente && x.t === p.t)) return;
+    pend.push({ id: Date.now() + i, frente: p.frente, tipo: p.tipo || 'Hacer', t: p.t, para: p.para || '', hecho: false, f: ISO(TODAY) }); nuevos++;
+  });
+  return { datos: { ...datos, items, done, pend, nextEv: nid }, nuevos, cambiados };
 };
 
 // Lo que la app guarda en el teléfono (lo demás es de la pantalla y no se guarda).

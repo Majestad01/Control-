@@ -3,7 +3,7 @@ import { crearPlantilla } from './plantilla.js';
 import { Component, GUARDAR, ESTADO_VACIO, CFG0, migrar, aplicarPaquete } from './logica.js';
 import { cargarEstado, guardarEstado, agregarRespaldo, listarRespaldos, leerRespaldo, pedirQueNoSeBorre } from './almacen.js';
 
-export const VERSION = '1.11.1 · instrucciones de la ambulancia';
+export const VERSION = '1.11.2 · paquetes con pendientes y notas';
 const raiz = document.getElementById('app');
 const pintarPlantilla = crearPlantilla(document.getElementById('tpl'));
 
@@ -64,7 +64,7 @@ async function iniciar() {
           try {
             const prev = datosDe(app.state), r = aplicarPaquete(prev, json);
             respaldar('Antes de agregar ' + f.name);
-            app.setState({ items: r.datos.items, done: r.datos.done, nextEv: r.datos.nextEv, bienvenida: false, sheet: null, tab: 'inicio', sub: null, det: null, rep: null });
+            app.setState({ items: r.datos.items, pend: r.datos.pend, done: r.datos.done, nextEv: r.datos.nextEv, bienvenida: false, sheet: null, tab: 'inicio', sub: null, det: null, rep: null });
             aviso(app, 'Agregado: ' + r.nuevos + ' nuevos y ' + r.cambiados + ' completados. Lo demás quedó igual.', prev);
           } catch (e) { console.error(e); aviso(app, 'No se pudo agregar ese archivo. No se cambió nada.'); }
           return;
