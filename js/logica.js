@@ -79,7 +79,7 @@ export const aplicarPaquete = (datos, paq) => {
 };
 
 // Lo que la app guarda en el teléfono (lo demás es de la pantalla y no se guarda).
-export const GUARDAR = ['incap', 'items', 'nextEv', 'cuentas', 'tdc', 'tdcMsi', 'moto', 'recibo', 'recibos', 'reciboMonto', 'inicial', 'guardado', 'gastos', 'inv', 'nextId', 'estrategias', 'estrActiva', 'bandeja', 'done', 'filt', 'cards', 'temaLocal', 'acentoLocal', 'grande', 'log', 'cfg', 'tramEst', 'migr', 'tdcFechas', 'edoCta', 'an', 'notaBorr'];
+export const GUARDAR = ['incap', 'items', 'nextEv', 'cuentas', 'tdc', 'tdcMsi', 'moto', 'recibo', 'recibos', 'reciboMonto', 'inicial', 'guardado', 'gastos', 'inv', 'nextId', 'estrategias', 'estrActiva', 'bandeja', 'done', 'filt', 'cards', 'temaLocal', 'acentoLocal', 'grande', 'log', 'cfg', 'tramEst', 'migr', 'tdcFechas', 'edoCta', 'an', 'notaBorr', 'pend'];
 // Configuración: textos y números de cada persona. Vienen en el archivo de datos, no en el código.
 export const CFG0 = () => ({
   limite: 0, corteTxt: 'por anotar', pagoTxt: 'por anotar', anualidad: 'por anotar', anualidadSub: '', tardio: 'por anotar', tardioSub: '',
@@ -92,7 +92,7 @@ export const CFG0 = () => ({
 export const ESTADO_VACIO = () => ({
   items: [], nextEv: 1, cuentas: { 'Débito': 0, 'Efectivo': 0, 'Dinero reunido': 0, 'Dinero de María': 0, 'Dinero guardado': 0 }, tdc: 0, tdcMsi: 0, moto: 0, recibo: 0, reciboMonto: 0, recibos: [],
   inicial: { fecha: TISO, cuentas: { 'Débito': 0, 'Efectivo': 0, 'Dinero reunido': 0, 'Dinero de María': 0, 'Dinero guardado': 0 } }, guardado: { donde: '', origen: '' },
-  incap: [], tramEst: {}, migr: 0, tdcFechas: null, gastos: [], inv: [], nextId: 1, estrategias: [], estrActiva: null, bandeja: [], done: {}, notaBorr: {},
+  incap: [], pend: [], tramEst: {}, migr: 0, tdcFechas: null, gastos: [], inv: [], nextId: 1, estrategias: [], estrActiva: null, bandeja: [], done: {}, notaBorr: {},
   filt: {}, cards: { urgente: true, semana: true, cuenta: true, maria: true, dinero: true }, temaLocal: null, acentoLocal: null, grande: false, log: []
 });
 const UI0 = () => ({
@@ -102,6 +102,7 @@ const UI0 = () => ({
   pf: PF0(), mf: null, rep: null, borrador: null, cdTab: 'Esta semana', ex: { fecha: '', nota: '' },
   sm: { steps: [], nombre: '', editId: null }, movFilt: 'Todo', invTipo: 'Todos', invEst: null,
   an: { text: '', tipo: 'Salida o cita', frente: null, traslado: null },
+  pn: { t: '', tipo: 'Hacer', para: '' },
   cf: null, citaFilt: 'Todo', citaLugar: null, inc: null, ni: { name: '', tipo: 'Higiene', qty: '', uso: '', unidad: 'piezas' }, pedSel: {}, pedQty: {}, pc: { monto: '', de: 'Débito' }, resp: [], cuentaSel: null
 });
 
@@ -234,17 +235,21 @@ export class Component extends DCLogic {
       return { ...extraCita(it), color: colorOf(it), title: it.title, sub, right: extra || whenTxt(d), tag: isDone ? 'hecho' : (it.imp ? 'importante' : (it.cuenta ? cdOf(it) : '')), tagColor: isDone ? OK : (it.imp ? WARN : 'var(--mut)'), op: isDone ? 0.55 : 1, deco: isDone ? 'line-through' : 'none', open: openDet(it, d), d, gl: s.fl && s.fl.itemId === it.id && !s.cele ? 'glow' : '' };
     };
 
+    // lo de incapacidad vive en su propia tarjeta de Inicio
+    const esSolInc = (it) => !!(it.cita && it.cita.tipo === 'Solicitud' && it.cita.pide === 'Incapacidad');
+    const deIncap = (it) => it.incapId != null || esSolInc(it) || (it.urg && /incapacidad/i.test(it.title));
+
     // ---- próximos 7 días ----
     const wkEnd = addD(TODAY, 6);
     const wkAll = [];
     ACT.forEach((it) => {
-      if (it.urg) return;
+      if (it.urg || deIncap(it)) return;
       occ(it, TODAY, wkEnd).forEach((d) => wkAll.push(rowOf(it, d)));
       if (it.kind === 'periodo' && it.incapId == null) { const st = P0(it.start), en = endOf(it); if (st <= wkEnd && en >= TODAY && dd(st, en) <= 31) { const d = st > TODAY ? st : TODAY; wkAll.push({ ...rowOf(it, d), right: whenTxt(d), tag: cdOf(it), tagColor: 'var(--mut)' }); } }
     });
     // lo atrasado no se pierde: ambulancias sin confirmar y vueltas sin hacer se quedan en hoy
     ACT.forEach((it) => {
-      if (it.urg || it.sinFecha || it.kind !== 'uno' || P0(it.start) >= TODAY || s.done[doneKey(it, P0(it.start))]) return;
+      if (it.urg || deIncap(it) || it.sinFecha || it.kind !== 'uno' || P0(it.start) >= TODAY || s.done[doneKey(it, P0(it.start))]) return;
       const p = it.ambDe != null ? citaDe(it) : null;
       const amb = p && p.activo !== false && !p.sinFecha && P0(p.start) >= TODAY && ambClave(p.cita) !== 'lista';
       const vuelta = it.cita && (it.cita.tipo === 'Solicitud' || it.cita.tipo === 'Trámite');
@@ -260,7 +265,7 @@ export class Component extends DCLogic {
     const wkList = s.wkSel ? wkAll.filter((r) => ISO(r.d) === s.wkSel) : wkAll;
     const wkHint = s.wkSel ? (wkList.length ? 'Solo el ' + whenTxt(P0(s.wkSel)) + '. Toca otra vez el día para ver toda la semana.' : 'Nada el ' + whenTxt(P0(s.wkSel)) + '. Toca otra vez el día para ver toda la semana.') : 'Toca un día para ver solo ese día. Toca un renglón para abrir su ficha.';
 
-    const cuentaReg = ACT.filter((it) => it.cuenta && cdOf(it) !== 'ya terminó' && cdOf(it) !== 'sin fechas próximas').map((it) => { const n = it.kind === 'periodo' ? dd(TODAY, P0(it.start)) : dd(TODAY, nextOcc(it)); return { title: it.title.replace(/ \(ejemplo\)/, ''), cd: cdOf(it), color: colorOf(it), n, open: openDet(it, null) }; }).sort((a, b) => a.n - b.n).slice(0, 5);
+    const cuentaReg = ACT.filter((it) => !deIncap(it) && it.cuenta && cdOf(it) !== 'ya terminó' && cdOf(it) !== 'sin fechas próximas').map((it) => { const n = it.kind === 'periodo' ? dd(TODAY, P0(it.start)) : dd(TODAY, nextOcc(it)); return { title: it.title.replace(/ \(ejemplo\)/, ''), cd: cdOf(it), color: colorOf(it), n, open: openDet(it, null) }; }).sort((a, b) => a.n - b.n).slice(0, 5);
 
     const urg = ACT.find((it) => it.urg);
     const urgDone = urg && s.done[doneKey(urg, P0(urg.start))];
@@ -1666,6 +1671,45 @@ export class Component extends DCLogic {
     const DIN_TABS = ['dinero', 'estr', 'sim', 'movs', 'cuentas', 'cuenta'];
     const hayDesglose = HAYK.filter((k) => Math.abs(s.cuentas[k] || 0) > 0.004).map((k) => ({ 'Débito': 'débito', 'Efectivo': 'efectivo', 'Dinero reunido': 'reunido', 'Dinero de María': 'de María' })[k] + ' ' + fmt0(s.cuentas[k])).join(' · ') + ((s.cuentas['Dinero guardado'] || 0) > 0.004 ? ' · guardado aparte ' + fmt0(s.cuentas['Dinero guardado']) : '');
 
+    const solInc = s.items.find((x) => x.activo !== false && esSolInc(x) && !etapaDe(x).listo);
+    const urgEsInc = !!(urg && deIncap(urg));
+    const quedan = cubreHasta ? dd(TODAY, cubreHasta) : null;
+    const tarjetaInc = {
+      hasCardInc: INCS.length > 0 || !!solInc || (urgEsInc && !urgDone),
+      cardUrgente: s.cards.urgente && !!urg && !urgEsInc,
+      ci: {
+        num: quedan != null ? String(quedan) : '!', numTxt: quedan != null ? (quedan === 1 ? 'día' : 'días') : '',
+        color: urgEsInc && !urgDone && quedan == null ? RED : incEstado.color, titulo: incEstado.titulo, sub: incEstado.sub,
+        hasNota: !!(solInc || (urgEsInc && !urgDone)), nota: solInc ? 'Solicitud abierta: falta que te la den' : urgEsInc && !urgDone ? urg.title : '',
+        pedir: solInc ? openDet(solInc, P0(solInc.start)) : () => incPedir(), pedirTxt: solInc ? 'Ver la solicitud' : 'Ir a pedirla',
+        registrar: () => openInc(), ver: () => set(nav('citas'))
+      }
+    };
+
+    // ---- pendientes y notas de cada frente ----
+    const PTIPOS = ['Hacer', 'Llamar', 'Comprar', 'Nota'];
+    const pn = { t: '', tipo: 'Hacer', para: '', ...(s.pn || {}) }, pnUp = (o) => set({ pn: { ...pn, ...o } });
+    const frAqui = t === 'maria' ? 'María' : t === 'dinero' ? 'Dinero' : t === 'sub' && s.sub ? s.sub.name : null;
+    const PEND = s.pend || [];
+    const pendRow = (p, conFrente) => {
+      const esNota = p.tipo === 'Nota', tarde = !!p.para && !p.hecho && P0(p.para) < TODAY;
+      return { t: p.t, sub: [conFrente ? p.frente : '', p.tipo, p.para ? (tarde ? 'era para ' : 'para ') + whenTxt(P0(p.para)) : ''].filter(Boolean).join(' · '), c: tarde ? RED : 'var(--mut)',
+        esNota, esTarea: !esNota, mark: p.hecho ? '✓' : '', deco: p.hecho ? 'line-through' : 'none', op: p.hecho ? 0.55 : 1, aria: (p.hecho ? 'Volver a pendiente: ' : 'Marcar como hecho: ') + p.t,
+        marcar: () => act({ pend: PEND.map((x) => (x.id === p.id ? { ...x, hecho: !x.hecho } : x)) }, (p.hecho ? 'Pendiente otra vez: ' : 'Hecho: ') + p.t),
+        quitar: () => act({ pend: PEND.filter((x) => x.id !== p.id) }, 'Quitado: ' + p.t + '. Puedes deshacerlo.') };
+    };
+    const orden = (a, b) => (!!a.hecho - !!b.hecho) || String(a.para || '9999').localeCompare(String(b.para || '9999')) || a.id - b.id;
+    const delFrente = PEND.filter((p) => p.frente === frAqui).sort(orden);
+    const abiertos = PEND.filter((p) => !p.hecho && p.tipo !== 'Nota').sort(orden);
+    const porFrente = {
+      hasCardPend: abiertos.length > 0, cardPend: abiertos.map((p) => pendRow(p, true)),
+      pf2: {
+        rows: delFrente.map((p) => pendRow(p, false)), has: delFrente.length > 0, t: pn.t, para: pn.para,
+        setT: (e) => pnUp({ t: e.target.value }), setPara: (e) => pnUp({ para: e.target.value }),
+        tipos: PTIPOS.map((name) => ({ name, on: pn.tipo === name ? 'on' : '', pick: () => pnUp({ tipo: name }) })),
+        agregar: () => { const txt = String(pn.t || '').trim(); if (!txt) { toastErr('Escribe qué es.'); return; } act({ pend: [...PEND, { id: Date.now(), frente: frAqui, tipo: pn.tipo, t: txt, para: pn.tipo === 'Nota' ? '' : pn.para, hecho: false, f: TISO }], pn: { t: '', tipo: pn.tipo, para: '' } }, (pn.tipo === 'Nota' ? 'Nota guardada: ' : 'Anotado: ') + txt); }
+      }
+    };
     return {
       themeClass: (dark ? 'oscuro ' : 'claro ') + acMap[acento] + (s.grande ? ' grande' : ''),
       isInicio: t === 'inicio', isCal: t === 'cal', isDinero: t === 'dinero', isEstr: t === 'estr', isSim: t === 'sim', isCuentas: t === 'cuentas', isFrentes: t === 'frentes', isMaria: t === 'maria', isAnaquel: t === 'anaquel', isSub: t === 'sub' && !!sbRaw, isMovs: t === 'movs', isCuenta: t === 'cuenta',
@@ -1681,7 +1725,7 @@ export class Component extends DCLogic {
       masAdelante: (C.masAdelante || []).map((m) => ({ t: m.t, sub: m.sub, color: COLORS[m.frente] || '#667085', go: ['Paty', 'Moto', 'Ingresos'].includes(m.frente) ? goSub('ap', m.frente) : ['Casa', 'EXACER', 'Personal'].includes(m.frente) ? goSub('fr', m.frente) : m.frente === 'María' ? () => set(nav('maria')) : () => set(nav('dinero')) })),
       hasMasAdelante: (C.masAdelante || []).length > 0, masCount: (C.masAdelante || []).length, masEjemplo: (C.masAdelante || []).slice(0, 1).map((m) => m.t.toLowerCase()).join(''),
       showBienvenida: !!s.bienvenida, bvImportar: () => this.props.importar && this.props.importar(), bvBlanco: () => set({ bienvenida: false }),
-      cardUrgente: s.cards.urgente && !!urg, cardSemana: s.cards.semana, cardCuenta: s.cards.cuenta && cuentaReg.length > 0, cardMaria: s.cards.maria, cardDinero: s.cards.dinero,
+      cardSemana: s.cards.semana, cardCuenta: s.cards.cuenta && cuentaReg.length > 0, cardMaria: s.cards.maria, cardDinero: s.cards.dinero,
       urgTitle: urg ? urg.title : '', urgSub: urg ? urg.nota : '', openUrg: urg ? openDet(urg, P0(urg.start)) : () => {}, urgOp: urgDone ? 0.6 : 1, urgDeco: urgDone ? 'line-through' : 'none', urgTag: urgDone ? 'HECHO' : 'URGENTE', urgTagColor: urgDone ? OK : RED,
       wk, wkList, wkHas: wkList.length > 0, wkHint, cuentaReg, mariaNext,
       bandeja, hasBandeja: bandeja.length > 0, bandejaCount: bandeja.length,
@@ -1758,6 +1802,7 @@ export class Component extends DCLogic {
       cfVaOpts: [['Sí va', true], ['No va', false]].map(([name, v]) => ({ name, on: !!cf.vaMaria === v ? 'on' : '', pick: () => cfUp({ vaMaria: v, ...(v ? {} : { amb: false }) }) })),
       cfAmbOpts: [['Sí, pedir ambulancia', true], ['No hace falta', false]].map(([name, v]) => ({ name, on: !!cf.amb === v ? 'on' : '', pick: () => cfUp({ amb: v, ...(v ? { traslado: 'Ambulancia' } : cf.traslado === 'Ambulancia' ? { traslado: '' } : {}) }) })),
       cfPara: cf.paraCita != null ? 'Va antes de: ' + ((itemDe(cf.paraCita) || {}).title || 'la cita') : cf.vieneDe != null ? 'Sigue después de: ' + ((itemDe(cf.vieneDe) || {}).title || 'la anterior') : '', cfHayPara: cf.paraCita != null || cf.vieneDe != null,
+      ...tarjetaInc, ...porFrente,
       incEstado, incList, hasIncList: incList.length > 0, openInc, showInc: s.sheet === 'incap', inc, incSet, incResumen, incAviso, hasIncAviso: !!incAviso, guardarInc,
       inv: invSorted, invTop: invSorted.slice(0, 3), invCount: invC.length, bajosTxt, invGroups, invEmpty: invShown.length === 0, invEstados, invTipos,
       primero: primero || {}, hasPrimero: !!primero, invArch, hasInvArch: invArch.length > 0,

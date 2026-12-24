@@ -25,6 +25,16 @@ Frentes: María, Dinero, Casa, Trabajo, EXACER y Personal.
 - Personalizar › Guardar mis datos en un archivo: un respaldo para guardar en Drive, WhatsApp o el correo. Con "Cargar un archivo de datos" lo vuelves a poner.
 - Funciona sin internet una vez abierta, y se puede instalar en la pantalla de inicio.
 
+### Hasta la versión 1.11 (24 dic 2026)
+
+- Citas con "¿A qué vas?" y ambulancia ligada: se pide 7 días antes (fin de semana → viernes), con estados por pedir, en proceso, confirmada y no se pudo.
+- La incapacidad vive en una sola tarjeta de Inicio.
+- Cada frente tiene "Pendientes y notas"; lo abierto sale en Inicio en "Por hacer".
+- Personalizar › Cargar un archivo de datos también acepta paquetes `"tipo": "agregar"`, que suman sin reemplazar.
+- Este repositorio es público: los paquetes y datos personales nunca se suben aquí.
+
+**Por mejorar:** lo que salga de usar la app.
+
 **Tus datos no están en este código.** El código solo trae la app vacía. Tus saldos, deudas y lo de María se cargan con un archivo privado y viven solo en tu teléfono.
 
 ## Fases
