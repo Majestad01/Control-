@@ -515,6 +515,7 @@
 <div class="fld">¿De qué frente? <span>(si no sabes, déjalo)</span><div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{anFrentes}}" as="t" hint-placeholder-count="5"><button onClick="{{t.pick}}" class="chip {{t.on}}">{{t.name}}</button></sc-for></div></div>
 <sc-if value="{{anEsSalida}}" hint-placeholder-val="{{ false }}"><div class="fld">¿Cómo llegas?<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{anTraslados}}" as="t" hint-placeholder-count="4"><button onClick="{{t.pick}}" class="chip {{t.on}}">{{t.name}}</button></sc-for></div></div></sc-if>
 <div class="row" style="gap:8px"><button onClick="{{anFecha}}" class="btn2" style="flex:1">Ponerle fecha</button><button onClick="{{anGuardar}}" class="btn" style="flex:1">Guardar</button></div>
+<sc-if value="{{anBorr}}" hint-placeholder-val="{{ false }}"><p class="hint" style="color:var(--warn)">Esto es lo que escribiste y no guardaste. Toca Guardar para que quede.</p></sc-if>
 <p class="tip">Sin fecha, queda en "Anotado" en Inicio para ordenarlo después.</p>
 </div></div>
 </sc-if>
@@ -552,10 +553,12 @@
 <button onClick="{{exAgregar}}" class="btn2 sm">+ Agregar fecha especial</button></div></sc-if>
 <sc-if value="{{det.verRes}}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-direction:column;gap:8px"><p class="lbl">{{det.resQ}}</p>
 <div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{resOpts}}" as="r" hint-placeholder-count="3"><button onClick="{{r.pick}}" class="chip {{r.on}}">{{r.name}}</button></sc-for></div>
-<sc-if value="{{resNo}}" hint-placeholder-val="{{ false }}"><label class="fld">¿Por qué no se pudo?<input class="inp" placeholder="Ej. no estaban los resultados"></label></sc-if>
+<sc-if value="{{resNo}}" hint-placeholder-val="{{ false }}"><label class="fld">¿Por qué no se pudo?<input class="inp" placeholder="Ej. no estaban los resultados" value="{{det.noMot}}" onChange="{{det.setNoMot}}"></label></sc-if>
 <sc-if value="{{resVolver}}" hint-placeholder-val="{{ false }}"><label class="fld">¿Cuándo regresas? (se agrega al calendario)<input type="date" class="inp" value="{{resDate}}" onChange="{{setResDate}}"></label></sc-if>
 </div></sc-if>
-<sc-if value="{{det.noCita}}" hint-placeholder-val="{{ true }}"><label class="fld">Notas (lo que te dijeron, tal cual)<textarea rows="3" class="inp"></textarea></label></sc-if>
+<sc-if value="{{det.hasNotas}}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:6px"><p class="lbl">{{det.notasLbl}}</p><div class="list"><sc-for list="{{det.notas}}" as="n" hint-placeholder-count="1"><div class="li" style="flex-direction:column;align-items:stretch;gap:2px;white-space:pre-wrap"><span class="hint">{{n.f}}</span><span style="font-size:15px">{{n.t}}</span><sc-if value="{{n.hasAdj}}" hint-placeholder-val="{{ false }}"><span class="hint">{{n.adj}}</span></sc-if></div></sc-for></div></div></sc-if>
+<sc-if value="{{det.noCita}}" hint-placeholder-val="{{ true }}"><label class="fld">Nota nueva (lo que te dijeron, tal cual)<textarea rows="3" class="inp" placeholder="Se guarda con la fecha de hoy al tocar Guardar" value="{{det.notaVal}}" onChange="{{det.setNota}}"></textarea></label>
+<sc-if value="{{det.hasBorr}}" hint-placeholder-val="{{ false }}"><p class="hint" style="color:var(--warn)">Borrador: aún no se guarda en la ficha. Toca Guardar abajo.</p></sc-if></sc-if>
 <label class="btn2" style="display:flex;align-items:center;justify-content:center;gap:8px;position:relative"><input type="file" multiple class="file" onChange="{{addFiles}}">+ Adjuntar foto o archivo</label>
 <sc-if value="{{hasFiles}}" hint-placeholder-val="{{ false }}"><div class="list"><sc-for list="{{files}}" as="f" hint-placeholder-count="1"><div class="li" style="min-height:44px;font-size:14px">Adjunto: {{f}}</div></sc-for></div></sc-if>
 <div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{det.actions}}" as="a" hint-placeholder-count="2"><button onClick="{{a.go}}" class="btn2" style="flex:1 1 40%;font-size:14px">{{a.name}}</button></sc-for></div>
