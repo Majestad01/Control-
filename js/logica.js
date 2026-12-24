@@ -51,13 +51,13 @@ export const aplicarPaquete = (datos, paq) => {
     let it = iguales.length === 1 ? iguales[0] : iguales.find((x) => x.title === p.titulo);
     const papeles = (p.papeles || []).map((t) => ({ t, ok: false }));
     if (!it) {
-      const c = { tipo: p.tipo, turno: '', ref: '', unidad: p.unidad || '', depto: p.depto || '', consultorio: '', medico: p.medico || '', folio: '', motivo: p.motivo || '', nota: p.nota || '', resultado: p.resultado || '', papeles, antes: [], pide: p.pide || '', pideQue: p.pideQue || '', vaMaria: !!p.vaMaria, traslado: p.amb ? 'Ambulancia' : '', ambDias: 7 };
+      const c = { tipo: p.tipo, turno: '', ref: '', unidad: p.unidad || '', depto: p.depto || '', consultorio: '', medico: p.medico || '', folio: '', motivo: p.motivo || '', nota: p.nota || '', ambNota: p.ambNota || '', resultado: p.resultado || '', papeles, antes: [], pide: p.pide || '', pideQue: p.pideQue || '', vaMaria: !!p.vaMaria, traslado: p.amb ? 'Ambulancia' : '', ambDias: 7 };
       it = { id: nid++, title: p.titulo, frente: 'María', kind: 'uno', start: p.fecha || TISO, sinFecha, hora: p.hora || '', cuenta: true, imp: !!p.importante, cita: c, fotos: [], nota: [c.unidad, c.depto].filter(Boolean).join(' · ') };
       items.push(it); nuevos++;
       if (p.hecha) done[claveHecho(it)] = true;
     } else {
       const c = { ...it.cita };
-      ['motivo', 'unidad', 'depto', 'medico', 'nota'].forEach((k) => { if (!c[k] && p[k]) c[k] = p[k]; });
+      ['motivo', 'unidad', 'depto', 'medico', 'nota', 'ambNota'].forEach((k) => { if (!c[k] && p[k]) c[k] = p[k]; });
       c.papeles = [...(c.papeles || []), ...papeles.filter((x) => !(c.papeles || []).some((y) => y.t === x.t))];
       if (p.vaMaria) c.vaMaria = true;
       const i = items.indexOf(it); it = { ...it, cita: c }; items[i] = it; cambiados++;
@@ -1179,9 +1179,9 @@ export class Component extends DCLogic {
       if (it.sinFecha) return { t: c.tipo === 'Cita' ? 'por sacar cita' : 'por hacer, sin fecha', c: RED, listo: false };
       return { t: 'con fecha', c: 'var(--ac)', listo: false };
     };
-    const CF0 = (o) => ({ id: null, tipo: 'Cita', tieneFecha: true, fecha: TISO, hora: '', turno: '', ref: '', unidad: '', depto: '', consultorio: '', medico: '', folio: '', estTipo: '', zona: '', estudio: '', prep: '', tramite: '', papelesTxt: '', traslado: '', vaMaria: false, amb: false, ambDias: '7', nota: '', fotos: [], paraCita: null, vieneDe: null, pide: 'Cita', pideQue: '', motivo: '', reemplaza: null, tramIdx: null, ...(o || {}) });
+    const CF0 = (o) => ({ id: null, tipo: 'Cita', tieneFecha: true, fecha: TISO, hora: '', turno: '', ref: '', unidad: '', depto: '', consultorio: '', medico: '', folio: '', estTipo: '', zona: '', estudio: '', prep: '', tramite: '', papelesTxt: '', traslado: '', vaMaria: false, amb: false, ambDias: '7', nota: '', fotos: [], paraCita: null, vieneDe: null, pide: 'Cita', pideQue: '', motivo: '', ambNota: '', reemplaza: null, tramIdx: null, ...(o || {}) });
     const cf = CF0(s.cf || {}), cfUp = (o) => set({ cf: { ...cf, ...o } }), cfSet = {};
-    ['fecha', 'hora', 'unidad', 'depto', 'consultorio', 'medico', 'folio', 'zona', 'estudio', 'prep', 'tramite', 'papelesTxt', 'nota', 'ambDias', 'pideQue', 'motivo'].forEach((k) => { cfSet[k] = (e) => cfUp({ [k]: e.target.value }); });
+    ['fecha', 'hora', 'unidad', 'depto', 'consultorio', 'medico', 'folio', 'zona', 'estudio', 'prep', 'tramite', 'papelesTxt', 'nota', 'ambDias', 'pideQue', 'motivo', 'ambNota'].forEach((k) => { cfSet[k] = (e) => cfUp({ [k]: e.target.value }); });
     const citaLugar = (c) => [c.unidad, c.depto, c.consultorio ? 'consultorio ' + c.consultorio : ''].filter(Boolean).join(' · ');
     const estNombre = (c) => [c.estTipo, c.zona || c.estudio].filter(Boolean).join(' de ');
     const citaTitulo = (c) => c.tipo === 'Solicitud' ? 'Solicitud · ' + (c.pideQue || (c.pide || 'cita').toLowerCase() + (c.depto ? ' de ' + c.depto : '')) : c.tipo + ' · ' + (c.tipo === 'Estudio' && (c.estTipo || c.zona || c.estudio) ? estNombre(c) : c.tipo === 'Trámite' && c.tramite ? c.tramite : c.depto || c.unidad || 'María');
@@ -1195,7 +1195,7 @@ export class Component extends DCLogic {
       const prevIt = cf.id != null ? itemDe(cf.id) : null, prevC = prevIt ? prevIt.cita : {};
       const viejos = prevC.papeles || [];
       const papeles = String(cf.papelesTxt || '').split('\n').map((t) => t.trim()).filter(Boolean).map((t) => ({ t, ok: !!(viejos.find((v) => v.t === t) || {}).ok }));
-      const c = { ...prevC, tipo: cf.tipo, turno: cf.turno, ref: cf.ref, unidad: cf.unidad.trim(), depto: cf.depto.trim(), consultorio: cf.consultorio.trim(), medico: cf.medico.trim(), folio: cf.ref === 'Folio' ? cf.folio.trim() : '', estTipo: cf.tipo === 'Estudio' ? cf.estTipo : '', zona: cf.tipo === 'Estudio' ? cf.zona.trim() : '', estudio: cf.tipo === 'Estudio' ? cf.estudio.trim() : '', prep: cf.prep.trim(), tramite: cf.tramite.trim(), papeles, traslado: cf.vaMaria ? (cf.amb ? 'Ambulancia' : cf.traslado) : cf.traslado, vaMaria: !!cf.vaMaria, ambDias: Math.max(1, Math.round(num(cf.ambDias)) || 7), nota: cf.nota.trim(), motivo: String(cf.motivo || '').trim(), antes: prevC.antes || [], vieneDe: prevC.vieneDe || cf.vieneDe || null, pide: cf.tipo === 'Solicitud' ? cf.pide : '', pideQue: cf.tipo === 'Solicitud' ? cf.pideQue.trim() : '' };
+      const c = { ...prevC, tipo: cf.tipo, turno: cf.turno, ref: cf.ref, unidad: cf.unidad.trim(), depto: cf.depto.trim(), consultorio: cf.consultorio.trim(), medico: cf.medico.trim(), folio: cf.ref === 'Folio' ? cf.folio.trim() : '', estTipo: cf.tipo === 'Estudio' ? cf.estTipo : '', zona: cf.tipo === 'Estudio' ? cf.zona.trim() : '', estudio: cf.tipo === 'Estudio' ? cf.estudio.trim() : '', prep: cf.prep.trim(), tramite: cf.tramite.trim(), papeles, traslado: cf.vaMaria ? (cf.amb ? 'Ambulancia' : cf.traslado) : cf.traslado, vaMaria: !!cf.vaMaria, ambDias: Math.max(1, Math.round(num(cf.ambDias)) || 7), nota: cf.nota.trim(), motivo: String(cf.motivo || '').trim(), ambNota: String(cf.ambNota || '').trim(), antes: prevC.antes || [], vieneDe: prevC.vieneDe || cf.vieneDe || null, pide: cf.tipo === 'Solicitud' ? cf.pide : '', pideQue: cf.tipo === 'Solicitud' ? cf.pideQue.trim() : '' };
       const id = prevIt ? prevIt.id : s.nextEv;
       let nid = prevIt ? s.nextEv : s.nextEv + 1;
       const titulo = citaTitulo(c);
@@ -1283,7 +1283,7 @@ export class Component extends DCLogic {
     // ---- ficha de una cita: referencia, pasos antes, resultado, qué sigue y ambulancia ----
     const updCita = (items, id, f) => items.map((x) => (x.id === id && x.cita ? { ...x, cita: f(x.cita) } : x));
     det.para = []; det.hasPara = false; det.showPara = false; det.paraLbl = ''; det.ligarPara = () => {};
-    det.antes = []; det.hasAntes = false; det.hasAmb = false; det.ambTxt = ''; det.ambActs = []; det.ambOpts = []; det.hasAmbR = false;
+    det.antes = []; det.hasAntes = false; det.hasAmb = false; det.ambTxt = ''; det.ambActs = []; det.ambOpts = []; det.hasAmbR = false; det.ambNota = ''; det.hasAmbNota = false;
     const pCita = detIt ? citaDe(detIt) : null; det.hasMot = !!(pCita && pCita.cita.motivo); det.mot = det.hasMot ? pCita.cita.motivo : '';
     const ambBotones = (p) => Object.keys(AMB_EST).map((k) => { const e = AMB_EST[k], on = ambClave(p.cita) === k; return { name: e.corto, aria: on ? 'true' : 'false', bg: on ? e.c : 'transparent', fg: on ? 'var(--sf)' : e.c, bd: e.c, pick: () => { if (on) return; const r = ponerAmbulancia(s.items, s.done, p.id, k); act({ items: r.items, done: r.done }, e.t + ': ' + p.title, k === 'lista' ? { title: '¡Ambulancia confirmada!', line: p.title + (p.sinFecha ? '' : ' · ' + whenTxt(P0(p.start))), color: '#067647' } : null, p.id); } }; }); det.sigue = []; det.hasSigue = false; det.sigueTxt = ''; det.hasSigueTxt = false; det.verSigue = null;
     det.resLbl = ''; det.resVal = ''; det.esAmb = false; det.hasPrim = false; det.prim = { name: '', go: () => {} }; det.esSol = false; det.noSol = true; det.hideRes = !!(detIt && detIt.cita && detIt.cita.tipo === 'Solicitud'); det.dijeron = []; det.hasDijeron = false; det.abre = {}; det.tog = {}; det.secTit = {}; det.flecha = {};
@@ -1343,7 +1343,7 @@ export class Component extends DCLogic {
       det.hasSigueTxt = !!det.sigueTxt; det.verSigue = sigIt ? openDet(sigIt, P0(sigIt.start)) : () => {};
       // ambulancia
       det.hasAmb = !!dc.vaMaria; det.ambTxt = 'Ambulancia: ' + ambEst + (ambHecha && ambK !== 'fallo' ? '. Si cambia la fecha, avisa a quien te la dio.' : '');
-      det.ambOpts = ambOn ? ambBotones(detIt) : [];
+      det.ambOpts = ambOn ? ambBotones(detIt) : []; det.ambNota = dc.ambNota || ''; det.hasAmbNota = !!det.ambNota;
       const ambPedida = () => { const r = ponerAmbulancia(s.items, s.done, id, 'proceso'); act({ items: r.items, done: r.done }, 'Ambulancia en proceso: ' + detIt.title, null, id); };
       const ambNo = () => { const items = updCita(s.items.map((x) => (amb && x.id === amb.id ? { ...x, activo: false } : x)), id, (c) => ({ ...c, ambEstado: 'no' })); act({ items }, 'Ya no se pide ambulancia para: ' + detIt.title + (ambHecha ? '. Ya la habías pedido: avisa para cancelarla.' : '. Puedes deshacerlo.'), null, id); };
       det.ambActs = ambOn ? [{ name: 'Ya no la requiero', go: ambNo }] : [{ name: 'Pedir ambulancia', go: () => editCita(detIt, { vaMaria: true, amb: true }) }];
@@ -1370,7 +1370,7 @@ export class Component extends DCLogic {
     if (detIt && detIt.ambDe != null) {
       const padre = itemDe(detIt.ambDe);
       det.esAmb = true;
-      if (padre) { det.hasAmbR = true; det.ambOpts = ambBotones(padre); }
+      if (padre) { det.hasAmbR = true; det.ambOpts = ambBotones(padre); det.ambNota = padre.cita.ambNota || ''; det.hasAmbNota = !!det.ambNota; }
       if (padre) det.actions = [{ name: 'Ver la cita', go: openDet(padre, P0(padre.start)) }].concat(det.actions);
     }
     // ---- "¿Qué te dijeron?" de una solicitud ----
